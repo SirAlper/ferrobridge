@@ -251,10 +251,6 @@ macro(_ferrobridge_add_library)
         set(std_property 17) # ferrobridge's default
     endif()
     set_target_properties(${bridge_lib} PROPERTIES CXX_STANDARD ${std_property})
-    if(arg_STD)
-        # After CMake's own `-std=`, so it wins; any value the compiler knows, also `c++2b`.
-        target_compile_options(${bridge_lib} PRIVATE "-std=${arg_STD}")
-    endif()
     if(NOT prefix)
         foreach(property IN ITEMS CXX_STANDARD_REQUIRED CXX_EXTENSIONS POSITION_INDEPENDENT_CODE
                 CXX_VISIBILITY_PRESET)
@@ -263,6 +259,20 @@ macro(_ferrobridge_add_library)
                 set_target_properties(${bridge_lib} PROPERTIES ${property} "${value}")
             endif()
         endforeach()
+    endif()
+    if(arg_STD MATCHES "^(c|gnu)\\+\\+([0-9]+)$")
+        # As a property: where CMake puts its own `-std=` depends on the CMake version, so an option
+        # could come before it and lose.
+        set(extensions OFF)
+        if(CMAKE_MATCH_1 STREQUAL "gnu")
+            set(extensions ON)
+        endif()
+        set_target_properties(${bridge_lib} PROPERTIES
+            CXX_STANDARD ${CMAKE_MATCH_2} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ${extensions})
+    elseif(arg_STD)
+        # A name CMake does not know (`c++2b`): CMake must not add one of its own.
+        set_property(TARGET ${bridge_lib} PROPERTY CXX_STANDARD)
+        target_compile_options(${bridge_lib} PRIVATE "-std=${arg_STD}")
     endif()
 endmacro()
 

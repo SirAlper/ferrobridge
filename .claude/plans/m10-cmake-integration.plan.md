@@ -264,3 +264,4 @@ ARDUPILOT_DIR=~/ardupilot cargo test --manifest-path demo/ap_math/Cargo.toml   #
 - `cmake -E env … -- <command>` needs CMake 3.24; the module does without `--`.
 - `Error::NullPointer` still had a Turkish message (fixed).
 - `cargo doc` without `--all-features` and with `-D warnings` fails since M9 (links to feature-gated methods in `ferrobridge-build`); CI documents with all features. Not changed here.
+- CI (Linux, CMake 3.22): the `staticlib` sample passed at once, including GNU ld. The `bin` test failed because `STD` was passed as a `-std=` option: CMake 3.22 writes its own `-std=` after the options and won. `STD` now sets `CXX_STANDARD` (or, for names CMake does not know, removes it).
