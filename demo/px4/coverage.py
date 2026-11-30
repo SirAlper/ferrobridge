@@ -116,7 +116,8 @@ def api_items(cindex, headers, args):
                     add(child, "function template", scope)
             elif kind in (K.CLASS_DECL, K.STRUCT_DECL, K.CLASS_TEMPLATE):
                 template = cindex.conf.lib.clang_getSpecializedCursorTemplate(child)
-                specialized = not cindex.conf.lib.clang_Cursor_isNull(template)
+                # No template: `None` in older bindings, a null cursor in newer ones.
+                specialized = template is not None and not cindex.conf.lib.clang_Cursor_isNull(template)
                 if child.is_definition() and child.spelling not in HELPERS and not specialized:
                     visit_class(child, scope)
             elif kind == K.ENUM_DECL:
