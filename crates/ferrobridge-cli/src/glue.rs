@@ -46,6 +46,8 @@ pub(crate) fn generate(bridge_rs: &str) -> Result<Glue, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     const BRIDGE: &str = r#"
@@ -70,6 +72,25 @@ mod ffi {
             glue.implementation.contains("demo$cxxbridge1$"),
             "{}",
             glue.implementation
+        );
+    }
+
+    /// cxx puts its patch version into the symbols, so the runtime crate's `external-bridge` feature
+    /// must pin the `cxx` this glue is for (ADR-0013).
+    #[test]
+    fn the_runtime_crate_pins_the_same_cxx() {
+        let manifest = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../ferrobridge/Cargo.toml"),
+        )
+        .unwrap();
+        let patch = CXX_GEN_VERSION.rsplit('.').next().unwrap();
+        let pin = format!("cxxbridge-macro = {{ version = \"=1.0.{patch}\"");
+        assert!(manifest.contains(&pin), "{manifest}");
+        assert!(
+            generate(BRIDGE)
+                .unwrap()
+                .implementation
+                .contains(&format!("demo$cxxbridge1${patch}$")),
         );
     }
 

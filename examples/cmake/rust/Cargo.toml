@@ -1,0 +1,25 @@
+[package]
+name = "sample_rust"
+description = "The Rust side of the ferrobridge CMake sample."
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Not part of the root workspace: it builds only through CMake.
+[workspace]
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+# `external-bridge` pins `cxx` to the version the C++ glue is generated for; no version is chosen here.
+cxx = "1.0"
+ferrobridge = { path = "../../../crates/ferrobridge", features = ["external-bridge"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

@@ -83,6 +83,40 @@ jobs:
       - run: cargo package --workspace --exclude ferrobridge-e2e
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  # The CMake integration (ADR-0013): the sample in examples/cmake is built, run, edited and rebuilt.
+  # Linux uses the documented minimum CMake (3.22), Makefiles and GNU ld; macOS uses Ninja.
+  cmake:
+    name: cmake (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            skip: ninja
+          - os: macos-15
+            skip: makefiles
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: libclang and CMake 3.22 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-18-dev clang-18
+          echo "LIBCLANG_PATH=/usr/lib/llvm-18/lib" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/cmake"
+          "$RUNNER_TEMP/cmake/bin/pip" install 'cmake==3.22.*'
+          echo "CMAKE=$RUNNER_TEMP/cmake/bin/cmake" >> "$GITHUB_ENV"
+      - name: libclang and Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm ninja
+          echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
+      - run: ${CMAKE:-cmake} --version
+      - run: cargo test -p ferrobridge-e2e --test cmake -- --ignored --skip ${{ matrix.skip }}
+
   # The ArduPilot `AP_Math` demo (GPL; ADR-0008): ArduPilot is cloned from outside, at a fixed commit and
   # sparsely (the 28 libraries in demo/ap_math/README.md).
   demo:
