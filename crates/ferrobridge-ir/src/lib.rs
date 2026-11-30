@@ -11,15 +11,15 @@ mod item;
 mod types;
 
 pub use item::{
-    Class, Constant, ConstantValue, Constructor, Destructor, Enum, EnumVariant, Field, Function,
-    Item, Layout, Method, Param, SourceLocation, TemplateInstance, Unsupported,
+    AddressStorage, Class, Constant, ConstantValue, Constructor, Destructor, Enum, EnumVariant,
+    Field, Function, Item, Layout, Method, Param, SourceLocation, TemplateInstance, Unsupported,
 };
 pub use types::{QualType, Type};
 
 use serde::{Deserialize, Serialize};
 
 /// The version of the IR's JSON format. Incremented when the format changes incompatibly.
-pub const IR_FORMAT_VERSION: u32 = 5;
+pub const IR_FORMAT_VERSION: u32 = 6;
 
 /// The root of the symbols read from a C++ header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +145,10 @@ mod tests {
                         align_bytes: 8,
                     }),
                     user_copy_or_move: true,
+                    storage: AddressStorage::Possible {
+                        place: "the field `impl`".to_owned(),
+                    },
+                    may_be_subclass: true,
                     instance_of: Some(TemplateInstance {
                         template: "Vehicle".to_owned(),
                         spelling: "geo::Vehicle<int>".to_owned(),

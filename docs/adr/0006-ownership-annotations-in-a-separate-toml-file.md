@@ -50,3 +50,6 @@ Ownership annotations are written in a separate `ferrobridge.toml` file next to 
   - No new syntax. No item of the `AP_Math` demo or of the fixtures needed a new line; PX4's `geo` + `mathlib` needed two.
 - **`skip = true`** leaves an item out. It is not a promise about C++, so it is not listed as an assumption; the item is listed as not bound, with that reason. It cannot be combined with `returns` or `params`. The need: PX4 declares `LowPassFilter2p::getMagnitudeResponse` and defines it nowhere, so a bridge with it does not link.
 - **Not changed:** a `const T&` parameter, and a non-const reference to a class, are still taken to be used only during the call, without an annotation. A class that stores such a reference (`Keeper(const T& x) : r(x) {}`) is bound and can be misused from safe Rust. Requiring an annotation for every reference parameter would make most C++ APIs unusable by default; it needs its own decision. Until then it is documented as a limit, and `skip = true` is the way out.
+
+## Amendment (2026-11-30, ADR-0014)
+- The item "Not changed" above no longer holds: a reference is bound without an annotation only if C++ has no place to keep it. New annotations: `[classes."ns::X"] keeps_references = false` and `params.this = "borrowed"`; `params.x = "borrowed"` applies to `const T&` and class references too, where there is a place.

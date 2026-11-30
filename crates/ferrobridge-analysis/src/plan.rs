@@ -76,6 +76,14 @@ pub enum SuggestionTarget {
         /// (integer parameters of the same function); empty otherwise.
         slice_lengths: Vec<String>,
     },
+    /// A reference C++ has a place to keep: `borrowed` for this one, or a promise for the classes
+    /// that are the places.
+    Kept {
+        /// The parameter's name; `this` for the object itself.
+        name: String,
+        /// The places: the class (its `[classes]` key) and what in it can hold an address.
+        places: Vec<(String, String)>,
+    },
 }
 
 /// A mismatch between the annotation file and the header.

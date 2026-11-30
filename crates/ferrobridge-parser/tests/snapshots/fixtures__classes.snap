@@ -3,7 +3,7 @@ source: crates/ferrobridge-parser/tests/fixtures.rs
 expression: portable(&module)
 ---
 {
-  "format_version": 5,
+  "format_version": 6,
   "items": [
     {
       "kind": "class",
@@ -73,6 +73,10 @@ expression: portable(&module)
         "size_bytes": 8,
         "align_bytes": 4
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
       "location": {
         "file": "input.h",
         "line": 8,
@@ -683,6 +687,10 @@ expression: portable(&module)
         "align_bytes": 8
       },
       "user_copy_or_move": true,
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 13,
@@ -730,6 +738,10 @@ expression: portable(&module)
         "size_bytes": 8,
         "align_bytes": 8
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 51,
@@ -830,6 +842,10 @@ expression: portable(&module)
         "size_bytes": 16,
         "align_bytes": 8
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 57,

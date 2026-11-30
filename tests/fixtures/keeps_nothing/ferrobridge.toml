@@ -1,0 +1,18 @@
+[classes."own::Buffer"]
+keeps_references = false
+
+[classes."own::Label"]
+keeps_references = false
+
+[classes."own::Listener"]
+keeps_references = false
+
+[functions."own::Log::note".params]
+sample = "borrowed"
+
+[functions."own::Gauge::snapshot".params]
+this = "borrowed"
+
+# Keeps the address of its argument.
+[functions."own::Watcher::watch"]
+skip = true

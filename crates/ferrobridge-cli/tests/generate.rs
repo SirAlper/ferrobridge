@@ -33,7 +33,7 @@ fn ferrobridge(args: &[&str]) -> Output {
 }
 
 /// The fixtures the e2e crate builds (the same list as `crates/ferrobridge-e2e/build.rs`).
-const E2E_FIXTURES: [&str; 12] = [
+const E2E_FIXTURES: [&str; 13] = [
     "classes",
     "enums",
     "strings",
@@ -46,6 +46,7 @@ const E2E_FIXTURES: [&str; 12] = [
     "operators",
     "no_exceptions",
     "implicit_constructors",
+    "keeps_nothing",
 ];
 
 /// All `.h` files in the fixture directory (not subdirectories), in name order: the bridge's
@@ -163,6 +164,126 @@ fn generated_files_match_the_committed_e2e_files() {
                 "{name}/{file} differs from the committed file; regenerate the e2e files"
             );
         }
+    }
+}
+
+#[test]
+fn the_annotation_example_in_the_readme_is_valid() {
+    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let example = readme
+        .split("```toml\n")
+        .skip(1)
+        .filter_map(|block| block.split("```").next())
+        .find(|block| block.contains("[functions."))
+        .unwrap();
+    let annotations =
+        ferrobridge_analysis::Annotations::from_toml_str(example, "README.md").unwrap();
+    assert!(annotations.classes.contains_key("geo::Buffer"));
+    assert!(
+        annotations.functions["geo::Track::cursor"]
+            .params
+            .contains_key("this")
+    );
+}
+
+/// Runs `generate` on the `kept_references` fixture with this `ferrobridge.toml` text.
+fn generate_kept_references(test: &str, toml: &str) -> (String, String) {
+    let out = out_dir(test);
+    fs::create_dir_all(&out).unwrap();
+    let config = out.join("ferrobridge.toml");
+    fs::write(&config, toml).unwrap();
+    let header = fixture("kept_references");
+    let output = ferrobridge(&[
+        "generate",
+        header.to_str().unwrap(),
+        "--out-dir",
+        out.to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+    ]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{stderr}");
+    (fs::read_to_string(out.join("bridge.rs")).unwrap(), stderr)
+}
+
+/// The reason of the 18 cases of the fixture that must not be bound without an annotation.
+const KEPT: &str = "C++ has a place to keep the reference";
+
+#[test]
+fn references_cpp_may_keep_are_not_bound_without_an_annotation() {
+    let config = fixture("kept_references").with_file_name("ferrobridge.toml");
+    let (bridge, stderr) = generate_kept_references("kept", &fs::read_to_string(config).unwrap());
+    let mut kept: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.contains(KEPT))
+        .filter_map(|line| line.strip_prefix("⚠ kept::")?.split(" (").next())
+        .collect();
+    kept.sort_unstable();
+    assert_eq!(
+        kept,
+        [
+            "Bag::add",
+            "Copied",
+            "Derived::set",
+            "Keeper",
+            "MutKeeper",
+            "Outer::set",
+            "Parent::child",
+            "Pimpl::set",
+            "RefF64::set",
+            "Setter::set",
+            "Shape::notify",
+            "Shape::on",
+            "View",
+            "attach",
+            "feed",
+            "make_keeper",
+            "make_keeper_by_value",
+            "make_shape",
+        ]
+    );
+    // Nothing else is lost: these take or are references, but have no place.
+    for bound in ["fn distance(", "fn make_plain(", "fn value(&self)"] {
+        assert!(bridge.contains(bound), "{bound}");
+    }
+}
+
+/// Global state is not visible in any type (ADR-0014): these two are bound, and are unsound.
+#[test]
+fn references_kept_in_global_state_are_a_known_limit() {
+    let config = fixture("kept_references").with_file_name("ferrobridge.toml");
+    let (bridge, _) = generate_kept_references("kept-global", &fs::read_to_string(config).unwrap());
+    for limit in ["fn set_default(", "fn publish(&self)"] {
+        assert!(bridge.contains(limit), "{limit}");
+    }
+}
+
+#[test]
+fn the_suggested_promises_bind_every_kept_reference() {
+    let header = fixture("kept_references");
+    let config = header.with_file_name("ferrobridge.toml");
+    let output = ferrobridge(&[
+        "suggest",
+        header.to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+    ]);
+    let draft = String::from_utf8_lossy(&output.stdout).into_owned();
+    let templates = fs::read_to_string(config).unwrap();
+    let enable = |line: &str, marker: &str| {
+        line.strip_prefix("# ")
+            .filter(|rest| rest.contains(marker) && !rest.starts_with(' '))
+            .unwrap_or(line)
+            .to_owned()
+    };
+    for (test, marker) in [
+        ("kept-classes", "keeps_references = false"),
+        ("kept-params", " = \"borrowed\""),
+    ] {
+        let enabled: Vec<String> = draft.lines().map(|line| enable(line, marker)).collect();
+        let (_, stderr) =
+            generate_kept_references(test, &format!("{templates}\n{}", enabled.join("\n")));
+        assert!(!stderr.contains(KEPT), "{marker}: {stderr}");
     }
 }
 

@@ -15,6 +15,7 @@ All notable changes to ferrobridge are recorded here. The format follows [Keep a
 - **`ferrobridge` crate:** `include_external_bridge!` and the feature `external-bridge`, which pins `cxx` to the version the glue was generated for (1.0.198).
 
 - **`skip = true`** in `ferrobridge.toml` leaves a function, method or constructor out on purpose (e.g. one that is declared but never defined); it is listed with that reason.
+- **`[classes."ns::X"] keeps_references = false`** and **`params.this = "borrowed"`** in `ferrobridge.toml` (ADR-0014): promises about references, for a whole class and for the object a method is called on. `ferrobridge suggest` prints both.
 - **Implicit default constructors:** a class without a declared constructor gets `new()` if the compiler says it is default-constructible. Value types are unchanged.
 - **PX4 demo** (`demo/px4/`): an out-of-tree PX4 SITL module that calls `geo` and `mathlib` from Rust; 91 of their 146 public items (62%) are callable, `geo` fully. Built and run in CI on Linux.
 
@@ -26,6 +27,7 @@ All notable changes to ferrobridge are recorded here. The format follows [Keep a
 ### Fixed
 
 - **Soundness:** a method that returns a reference while taking a reference, a `borrowed` pointer or a slice was bound with the lifetime of the object, although C++ may return the parameter (`const T& pick(const T& x)`). Safe Rust could keep a dangling reference. Such a method is now bound only with `returns = "borrowed"`; `ferrobridge suggest` lists the places. Affects 0.1.0.
+- **Soundness, breaking:** a reference parameter was assumed to be used only during the call. If C++ keeps it (`explicit Keeper(const T& x) : r(x) {}`), safe Rust could use it after the value is gone; the same for an object that keeps a reference to the object whose method made it. Such items are now bound only with a promise, if the C++ types have a place to keep the reference (ADR-0014): the object itself, a returned object or another parameter whose class can hold an address, or may be of a subclass. Classes of numbers, strings and containers are not affected. Global state is not seen; that is a documented limit. Affects 0.1.0.
 - The message of `Error::NullPointer` was partly in Turkish; it is now "unexpected null pointer".
 - A method or function returning `const T` by value (e.g. PX4's `AlphaFilter<T>::update`) produced a bridge that did not compile (cxx spells the function's type without the `const`); it is now called through the shim.
 - Explicit specializations of a class template (`template <> struct is_floating_point<float>`) became several classes with the same Rust name; they are now reported as not bound.

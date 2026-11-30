@@ -1,9 +1,9 @@
 ---
 source: crates/ferrobridge-parser/tests/fixtures.rs
-expression: module
+expression: portable(&module)
 ---
 {
-  "format_version": 5,
+  "format_version": 6,
   "items": [
     {
       "kind": "class",
@@ -57,6 +57,10 @@ expression: module
         "size_bytes": 1,
         "align_bytes": 1
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
       "location": {
         "file": "input.h",
         "line": 8,

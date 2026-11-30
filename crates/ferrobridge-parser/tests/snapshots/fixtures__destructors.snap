@@ -3,7 +3,7 @@ source: crates/ferrobridge-parser/tests/fixtures.rs
 expression: portable(&module)
 ---
 {
-  "format_version": 5,
+  "format_version": 6,
   "items": [
     {
       "kind": "class",
@@ -34,6 +34,10 @@ expression: portable(&module)
         "size_bytes": 1,
         "align_bytes": 1
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
       "location": {
         "file": "input.h",
         "line": 6,
@@ -96,6 +100,10 @@ expression: portable(&module)
         "align_bytes": 8
       },
       "user_copy_or_move": true,
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 12,
@@ -144,6 +152,10 @@ expression: portable(&module)
         "align_bytes": 8
       },
       "user_copy_or_move": true,
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 19,
@@ -224,6 +236,10 @@ expression: portable(&module)
         "size_bytes": 8,
         "align_bytes": 8
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 26,
@@ -259,6 +275,10 @@ expression: portable(&module)
         "size_bytes": 8,
         "align_bytes": 8
       },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": true,
       "location": {
         "file": "input.h",
         "line": 33,
@@ -294,6 +314,10 @@ expression: portable(&module)
         "align_bytes": 1
       },
       "user_copy_or_move": true,
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
       "location": {
         "file": "input.h",
         "line": 42,
@@ -329,6 +353,10 @@ expression: portable(&module)
         "align_bytes": 1
       },
       "user_copy_or_move": true,
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
       "location": {
         "file": "input.h",
         "line": 50,

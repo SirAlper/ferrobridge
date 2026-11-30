@@ -17,3 +17,4 @@ The record of architecture decisions. For a new ADR, copy `template.md` and incr
 | [0011](0011-libraries-without-exceptions.md) | Libraries without exceptions (`[library] exceptions = false`) | accepted | 2026-11-27 |
 | [0012](0012-release-and-versioning.md) | Release and versioning policy | accepted | 2026-11-27 |
 | [0013](0013-cmake-integration.md) | CMake integration: build-time generation, C++ compiled by CMake | accepted | 2026-11-28 |
+| [0014](0014-references-that-cpp-may-keep.md) | References that C++ may keep | accepted | 2026-11-30 |

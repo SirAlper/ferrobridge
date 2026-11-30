@@ -28,6 +28,16 @@ const HEADER: &str = "\
 # If your file already has the same table, move the lines under that table.
 ";
 
+const CLASSES_HEADER: &str = "
+# These classes can hold an address, so C++ has a place to keep a reference it is given. If the promise
+# below is true, one line per class answers for all their functions; otherwise use the `borrowed` lines.
+#
+#   keeps_references = false: after a call returns, no object of the class (or of a subclass) refers to
+#                             something it was given by reference, or to something inside it. Memory it
+#                             owns and global data are fine.
+#   this = \"borrowed\":       the object itself is not kept by what the method returns or is given.
+";
+
 /// Merged suggestions for a key (overloads share the same key).
 struct Group<'p> {
     key: &'p str,
@@ -45,6 +55,7 @@ pub fn render_suggestions(plan: &BridgePlan) -> String {
     }
     let groups = group(&plan.suggestions);
     let mut out = String::from(HEADER);
+    render_classes(&plan.suggestions, &mut out);
     for group in groups {
         out.push('\n');
         for (signature, location) in &group.signatures {
@@ -72,6 +83,40 @@ pub fn render_suggestions(plan: &BridgePlan) -> String {
         }
     }
     out
+}
+
+/// The classes that are places to keep a reference: one promise each, instead of one line per
+/// reference.
+fn render_classes(suggestions: &[Suggestion], out: &mut String) {
+    // (class, what in it can hold an address, the functions it blocks)
+    let mut classes: Vec<(&str, &str, Vec<&str>)> = Vec::new();
+    for suggestion in suggestions {
+        let SuggestionTarget::Kept { places, .. } = &suggestion.target else {
+            continue;
+        };
+        for (class, why) in places {
+            let index = match classes.iter().position(|(c, _, _)| c == class) {
+                Some(index) => index,
+                None => {
+                    classes.push((class, why, Vec::new()));
+                    classes.len() - 1
+                }
+            };
+            let keys = &mut classes[index].2;
+            if !keys.contains(&suggestion.key.as_str()) {
+                keys.push(&suggestion.key);
+            }
+        }
+    }
+    if classes.is_empty() {
+        return;
+    }
+    out.push_str(CLASSES_HEADER);
+    for (class, why, keys) in classes {
+        let _ = writeln!(out, "\n# {class}: {why}; for {}", keys.join(", "));
+        let _ = writeln!(out, "[classes.{}]", toml_key(class));
+        let _ = writeln!(out, "# keeps_references = false");
+    }
 }
 
 fn group(suggestions: &[Suggestion]) -> Vec<Group<'_>> {
@@ -104,6 +149,11 @@ fn group(suggestions: &[Suggestion]) -> Vec<Group<'_>> {
                     if !group.returns.iter().any(|(o, _)| o == option) {
                         group.returns.push((*option, &suggestion.cpp_type));
                     }
+                }
+            }
+            SuggestionTarget::Kept { name, .. } => {
+                if !group.params.iter().any(|(n, _, _)| n == name) {
+                    group.params.push((name, &suggestion.cpp_type, &[]));
                 }
             }
             SuggestionTarget::Param {

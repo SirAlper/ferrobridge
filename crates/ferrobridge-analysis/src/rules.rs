@@ -87,6 +87,12 @@ pub(crate) struct KnownClass {
     pub(crate) destructor: Destructor,
     /// Is it a value type (a `#[repr(C)]` struct in Rust)?
     pub(crate) value: bool,
+    /// What in an object of exactly this class can hold an address; `None` if nothing, or if the
+    /// user promised that it keeps no reference (`[classes]`).
+    pub(crate) place: Option<String>,
+    /// Can an object that is reached through a pointer or a reference be of a subclass (which may
+    /// hold an address)?
+    pub(crate) subclass_place: bool,
 }
 
 impl KnownClass {

@@ -14,6 +14,7 @@
 //! be bound because an annotation is missing becomes a [`Suggestion`].
 
 mod config;
+mod keeps;
 mod naming;
 mod plan;
 mod rules;
@@ -27,8 +28,8 @@ use ferrobridge_ir::{
 };
 
 pub use config::{
-    Annotations, ConfigError, FunctionAnnotation, Located, ParamAnnotation, ReturnAnnotation,
-    TemplateEntry,
+    Annotations, ClassAnnotation, ConfigError, FunctionAnnotation, Located, ParamAnnotation,
+    ReturnAnnotation, TemplateEntry,
 };
 pub use plan::{
     AnnotationIssue, Assumption, BridgePlan, BridgeType, Callee, ClassPlan, ConstantPlan,
@@ -37,6 +38,7 @@ pub use plan::{
 };
 pub use suggest::render_suggestions;
 
+use keeps::{Keeper, Object, Place};
 use rules::{Known, KnownClass, Need};
 
 const REASON_ABSTRACT: &str =
@@ -49,6 +51,10 @@ const REASON_OPERATOR_KIND: &str = "This operator has no defined Rust counterpar
 const REASON_FIELD: &str = "Direct access to fields is a v0.2 goal; use accessor methods.";
 const REASON_ANONYMOUS_CONSTANT: &str =
     "Constants in an anonymous namespace have no name that can be written from Rust.";
+
+/// The name of the object itself among the parameters in `ferrobridge.toml`; no C++ parameter can be
+/// called that.
+const THIS: &str = "this";
 
 const REASON_SKIP: &str = "Left out on purpose: `skip = true` in `ferrobridge.toml`.";
 
@@ -87,7 +93,14 @@ pub fn check(
         applied_subjects: BTreeSet::new(),
         slice_errors: Vec::new(),
     };
-    checker.known = known_types(module, &mut checker.plan);
+    let mut known = known_types(module, &mut checker.plan);
+    let mut promises = keeps::mark_places(
+        module,
+        annotations,
+        |line| origin_of(annotations, line),
+        &mut known,
+    );
+    checker.known = known;
 
     for item in &module.items {
         match item {
@@ -118,6 +131,7 @@ pub fn check(
         }
     }
 
+    checker.plan.assumptions.append(&mut promises.assumptions);
     if let Some(line) = annotations.no_exceptions {
         checker.plan.assumptions.push(Assumption {
             name: "(library)".to_owned(),
@@ -129,9 +143,14 @@ pub fn check(
     }
     let mut errors = checker.unmatched_annotations();
     errors.append(&mut checker.slice_errors);
+    errors.append(&mut promises.errors);
     if !errors.is_empty() {
         return Err(errors);
     }
+    checker
+        .plan
+        .annotation_warnings
+        .append(&mut promises.warnings);
     checker.warn_unneeded();
     checker.warn_shared_overloads();
     let mut plan = checker.plan;
@@ -183,6 +202,8 @@ struct Candidate<'c> {
     /// `None` for constructors.
     return_type: Option<&'c QualType>,
     receiver_mutable: Option<bool>,
+    /// The object it is called on or constructs.
+    object: Option<Object>,
     noexcept: bool,
     location: &'c SourceLocation,
 }
@@ -200,17 +221,15 @@ impl Checker<'_> {
             params: &function.params,
             return_type: Some(&function.return_type),
             receiver_mutable: None,
+            object: None,
             noexcept: function.noexcept,
             location: &function.location,
         })
     }
 
     fn class_plan(&mut self, class: &Class) -> Option<ClassPlan> {
-        let known_class = self
-            .known
-            .classes
-            .get(&(class.namespace.clone(), class.name.clone()))?
-            .clone();
+        let class_path = (class.namespace.clone(), class.name.clone());
+        let known_class = self.known.classes.get(&class_path)?.clone();
         let type_ref = known_class.type_ref.clone();
         let class_name = qualified(&class.namespace, &class.name);
         let constructor_key = format!("{class_name}::{}", class.name);
@@ -287,6 +306,10 @@ impl Checker<'_> {
                     params: &constructor.params,
                     return_type: None,
                     receiver_mutable: None,
+                    object: Some(Object {
+                        class: class_path.clone(),
+                        exact: true,
+                    }),
                     noexcept: constructor.noexcept,
                     location: &constructor.location,
                 }) {
@@ -345,6 +368,10 @@ impl Checker<'_> {
                 params: &method.params,
                 return_type: Some(&method.return_type),
                 receiver_mutable,
+                object: (!method.is_static).then(|| Object {
+                    class: class_path.clone(),
+                    exact: false,
+                }),
                 noexcept: method.noexcept,
                 location: &method.location,
             }) {
@@ -373,10 +400,17 @@ impl Checker<'_> {
             params,
             return_type,
             receiver_mutable,
+            object,
             noexcept,
             location,
         } = candidate;
         self.mark_seen(&key, params, return_type.is_some());
+        if receiver_mutable.is_some() {
+            self.seen
+                .entry(key.clone())
+                .or_default()
+                .insert(THIS.to_owned());
+        }
         let annotation = self.annotations.functions.get(&key);
         if annotation.is_some_and(|a| a.skip.is_some()) {
             self.plan
@@ -384,7 +418,8 @@ impl Checker<'_> {
                 .push(skipped(&display, REASON_SKIP, location));
             return None;
         }
-        let origin = |line: usize| self.origin(line);
+        let annotations = self.annotations;
+        let origin = |line: usize| origin_of(annotations, line);
 
         let mut first_failure: Option<String> = None;
         let mut suggestions = Vec::new();
@@ -437,6 +472,35 @@ impl Checker<'_> {
             BTreeSet::new()
         };
 
+        let places = keeps::places(
+            object.as_ref(),
+            params,
+            return_type,
+            annotation.and_then(|a| a.returns.as_ref().map(|l| l.value)),
+            &self.known,
+        );
+        // References that are passed on without a promise so far: who they are, how they are named,
+        // their type, and the annotation given for them.
+        let mut references: Vec<(Keeper, String, String, Option<usize>)> = Vec::new();
+        if receiver_mutable.is_some() {
+            let given = annotation.and_then(|a| a.params.get(THIS));
+            if let Some(given) = given.filter(|l| l.value != ParamAnnotation::Borrowed) {
+                let issue = AnnotationIssue {
+                    origin: self.origin(given.line),
+                    message: format!(
+                        "`{key}` `{THIS}`: only `borrowed` can be said about the object itself."
+                    ),
+                };
+                self.slice_errors.push(issue);
+            }
+            references.push((
+                Keeper::Object,
+                THIS.to_owned(),
+                "the object itself".to_owned(),
+                given.map(|l| l.line),
+            ));
+        }
+
         let mut bound_params = Vec::with_capacity(params.len());
         let mut lengths = Vec::new();
         for (index, param) in params.iter().enumerate() {
@@ -477,8 +541,18 @@ impl Checker<'_> {
             let given = annotation.and_then(|a| a.params.get(&shown));
             match rules::param_type(&param.ty, &self.known, given.map(|l| &l.value)) {
                 Ok(rule) => {
-                    if let Some(given) = given {
-                        let subject = format!("parameter `{shown}`");
+                    let unpromised = !rule.applied
+                        && matches!(param.ty.ty, ferrobridge_ir::Type::LValueRef { .. });
+                    if unpromised {
+                        references.push((
+                            Keeper::Param(index),
+                            shown.clone(),
+                            rules::spell(&param.ty),
+                            given.map(|l| l.line),
+                        ));
+                    }
+                    if let Some(given) = given.filter(|_| !unpromised) {
+                        let subject = subject_of(&shown);
                         if rule.applied {
                             let promise =
                                 if matches!(param.ty.ty, ferrobridge_ir::Type::Pointer { .. }) {
@@ -583,6 +657,50 @@ impl Checker<'_> {
                         rejection.need.map(Some),
                         target,
                         rules::spell(return_type),
+                    );
+                }
+            }
+        }
+
+        for (reference, name, cpp_type, given) in references {
+            let kept_by: Vec<&Place> = places.iter().filter(|p| p.keeper != reference).collect();
+            let subject = subject_of(&name);
+            match (kept_by.first(), given) {
+                (None, None) => {}
+                (None, Some(line)) => {
+                    let issue = AnnotationIssue {
+                        origin: origin(line),
+                        message: format!(
+                            "`{key}` {subject} (`{cpp_type}`) does not need an annotation; the \
+                             annotation was ignored."
+                        ),
+                    };
+                    warnings.push((key.clone(), subject, issue));
+                }
+                (Some(_), Some(line)) => assumptions.push(Assumption {
+                    name: key.clone(),
+                    subject,
+                    annotation: ParamAnnotation::Borrowed.to_string(),
+                    promise: PROMISE_BORROWED_REF.to_owned(),
+                    origin: origin(line),
+                }),
+                (Some(place), None) => {
+                    let mut seen = BTreeSet::new();
+                    let places = kept_by
+                        .iter()
+                        .filter(|p| seen.insert(p.class.as_str()))
+                        .map(|p| (p.class.clone(), p.why.clone()))
+                        .collect();
+                    fail(
+                        format!(
+                            "{subject}: C++ has a place to keep the reference: `{}` ({}). If it does \
+                             not keep it, set `keeps_references = false` for the class or annotate \
+                             `{name}` as `borrowed` in `ferrobridge.toml`.",
+                            place.class, place.why
+                        ),
+                        Some(Some(Need::Param)),
+                        SuggestionTarget::Kept { name, places },
+                        cpp_type,
                     );
                 }
             }
@@ -813,16 +931,27 @@ impl Checker<'_> {
         errors
     }
 
-    /// The location in the form `ferrobridge.toml:3`; the file name only (so no local path leaks
-    /// into generated files).
     fn origin(&self, line: usize) -> String {
-        let name = Path::new(&self.annotations.source_name)
-            .file_name()
-            .map_or_else(
-                || self.annotations.source_name.clone(),
-                |n| n.to_string_lossy().into_owned(),
-            );
-        format!("{name}:{line}")
+        origin_of(self.annotations, line)
+    }
+}
+
+/// The location in the form `ferrobridge.toml:3`; the file name only (so no local path leaks
+/// into generated files).
+fn origin_of(annotations: &Annotations, line: usize) -> String {
+    let name = Path::new(&annotations.source_name).file_name().map_or_else(
+        || annotations.source_name.clone(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    format!("{name}:{line}")
+}
+
+/// How a parameter (or the object itself) is called in messages and assumptions.
+fn subject_of(name: &str) -> String {
+    if name == THIS {
+        "the object itself (`this`)".to_owned()
+    } else {
+        format!("parameter `{name}`")
     }
 }
 
@@ -911,6 +1040,8 @@ fn known_types(module: &Module, plan: &mut BridgePlan) -> Known {
                         is_polymorphic: class.is_polymorphic,
                         destructor: class.destructor,
                         value: false,
+                        place: None,
+                        subclass_place: false,
                     },
                 );
             }
