@@ -1,9 +1,9 @@
 # ferrobridge — Product Requirements Document (PRD)
 
-> First written: 26 November 2026. Updated for v0.2: 28 November 2026 (scope), 28 November 2026 (after the M8 measurement).
+> First written: 26 November 2026. Updated for v0.2: 28 November 2026 (scope), 28 November 2026 (after the M8 measurement). Competitors checked again: 30 November 2026.
 
 ## Problem
-Developers on teams that have a large C++ code base and want to write new code in Rust have to write bridge code by hand for every C++ function and class. The existing automatic tool is either in maintenance mode or works only with Bazel. Because a C++ header carries no ownership or lifetime information, the developer guesses it. A wrong guess can lead to undefined behavior (UB). If the problem is not solved, teams postpone moving to Rust or live with unsafe, hand-written intermediate layers that are hard to maintain.
+Developers on teams that have a large C++ code base and want to write new code in Rust have to write bridge code by hand for every C++ function and class. The existing automatic tools either need Bazel for this direction (Crubit) or mark every call, or none, as `unsafe` (autocxx). Because a C++ header carries no ownership or lifetime information, the developer guesses it. A wrong guess can lead to undefined behavior (UB). If the problem is not solved, teams postpone moving to Rust or live with unsafe, hand-written intermediate layers that are hard to maintain.
 
 **v0.2 addition:** most C++ code bases that would add Rust are built with **CMake**, not Cargo. v0.1 works only from a Cargo `build.rs`: a CMake project has to copy its include paths and defines into `build.rs` by hand, keep them in sync, and wire the Rust crate into the CMake build itself. Headers that depend on files generated during the CMake build (for example message headers) cannot be read at all before that build step has run. So the C++ teams most likely to adopt Rust step by step get the least help from the tool.
 
@@ -11,9 +11,10 @@ Developers on teams that have a large C++ code base and want to write new code i
 **At the ecosystem level (November 2026 research):**
 - The Rust Foundation's Rust/C++ Interop Initiative lists 40 interop problems in its September 2026 report. It notes "relatively little progress" on producing solutions outside of external libraries.
 - Google is investing in Crubit for Chromium (July 2026). Large organizations have the same problem.
-- autocxx is officially in maintenance mode. Crubit describes itself as "not yet viable for general purpose use" and supports only Bazel; **CMake support is not planned**.
+- autocxx is no longer maintained by Google (its repository is archived); a community fork is active and continues the crate (`autocxx` 0.31.0, 2026-11-15; Cargo). Its calls are all `unsafe`, or all safe with `safety!(unsafe)`.
+- Crubit supports Rust calling C++ only with Bazel; **CMake and Cargo support for this direction is planned**. C++ calling Rust already works with Bazel, CMake and Cargo. Reference lifetimes come from Rust's elision rules or from annotations in the C++ source and are not checked. It has no releases yet and requires `-fno-exceptions`. (Both checked on 2026-11-30; on 2026-11-26 this list said "maintenance mode" and "CMake not planned".)
 - Many companies write their own internal solution on top of bindgen (Rust Foundation report). This points to hand-made, temporary solutions.
-- Corrosion is the established way to build Cargo crates from CMake; its own cxx integration (`corrosion_add_cxxbridge`) is still marked experimental and binds only a hand-written bridge. Nothing generates the bridge from headers inside a CMake build.
+- Corrosion is the established way to build Cargo crates from CMake; its own cxx integration (`corrosion_add_cxxbridge`) is still marked experimental and binds only a hand-written bridge. We found nothing else that generates the bridge from headers inside a CMake build, for Rust calling C++.
 
 **From v0.1 (released 2026-11-27):**
 - The v0.1 hypothesis held on a real library: about **82%** of ArduPilot `AP_Math` (337 of 412 public items) is callable from Rust with no hand-written bridge and no user `unsafe`, with 59 annotation lines.
@@ -128,7 +129,8 @@ We would know we were right when at least 80% of the public API of ArduPilot's `
 |---|---|---|---|
 | Ownership is mapped wrongly, causing UB | Medium | Critical | If ambiguous, don't generate code, ask the user; the most restrictive mapping by default |
 | Scope grows, the release slips | High | High | The out-of-scope list; an ADR is required for every feature outside the scope |
-| Crubit adds Cargo support, closing the gap | Medium | High | Quarterly competitor check; focus on CMake, the annotation file and explanatory diagnostics as differences |
+| Crubit adds Cargo and CMake support for Rust calling C++, closing the gap | High (announced as planned) | High | Quarterly competitor check; the lasting differences are asking instead of assuming, the annotation file (headers stay unchanged), exceptions and explanatory diagnostics; CMake is a difference only until then |
+| The community fork of autocxx takes the Cargo users | Medium | Medium | Same check; it also supports Windows, which ferrobridge has not tested |
 | Differences between libclang versions break compatibility | High | Medium | Test with several LLVM versions (16 in CI); isolate the header reading layer |
 | The PX4 build is too large or too special to integrate with (its own CMake wrappers, generated headers, many build configurations) | Medium (M8: SITL builds unchanged with CMake 4.5; out-of-tree modules are supported) | High | Prove the CMake module on a small sample project before PX4 (M10); SITL only; pin a PX4 tag |
 | The chosen PX4 library needs C++ features ferrobridge does not support (e.g. non-type template parameters) | Low (M8 chose `geo` + `mathlib` for this reason) | High | The target (≥ 60%) is reachable with 0.1.0's features; anything more needs an ADR or moves to v0.3 |
