@@ -151,7 +151,26 @@ Milestone 9 implemented decisions 2 (depfile), 3 (flags as data), 4 (the cxx glu
 - **`ferrobridge-build`** reads the same sources (`Build::flags_file`, `Build::compile_commands`). Defines, include paths, preprocessor and language flags go to both libclang and the C++ compiler. Target flags go to libclang only, because in `build.rs` the compiler's target comes from Cargo (`cc`). Defines and undefines keep their order. For these sources, Cargo is told to rerun on the database or flags file and on each header libclang read, not on the include directories, which avoids rescanning PX4's ~5,000 files.
 - **`cxx-gen` is pinned exactly** (`=0.7.198`, matching `cxx 1.0.198`), and every glue file names both versions in its first line.
 
+## Amendment (2026-11-30, Milestone 10)
+Milestone 10 implemented decisions 1, 2, 5, 6, 7 and 9. These points differ from the decision or refine it:
+
+- **The interface has two more options:** `STD` (overrides the standard taken from the target) and `CLANG_ARGS` (the "explicit option" of the risk list; never filtered). Two cache variables: `FERROBRIDGE_EXECUTABLE`, and `FERROBRIDGE_LIBCLANG_PATH` (default: `LIBCLANG_PATH` while configuring), because the environment of a later IDE or CI build may not have it.
+- **No `build.rs` helper (decision 5).** rustc's dep-info records the file read by `include!` and the variable read by `env!`, and Cargo rebuilds when either changes; `crates/ferrobridge/tests/external_bridge.rs` checks it. The variable is `FERROBRIDGE_DIR`, one per crate; bridges are in `$FERROBRIDGE_DIR/<name>/`.
+- **`cxx` is pinned by a feature.** The skew test failed, by design of cxx: it puts its patch version into every symbol (`cxxbridge1$198$…`), so glue from `cxx-gen 0.7.198` does not link with `cxx 1.0.205` (undefined symbols; never a silent mismatch). The runtime crate's feature `external-bridge` therefore allows only the glue's `cxx`, through `cxxbridge-macro = "=1.0.198"` in a `cfg(any())` dependency (every `cxx` requires exactly its own macro crate; Cargo does not allow a second entry for `cxx`). `include_external_bridge!` requires the feature.
+  - A crate without a lockfile gets the right version by itself. A lockfile with another `cxx` is a resolver error that names both versions (`cargo update -p cxx --precise 1.0.198`).
+  - `build.rs` users are not affected: they do not enable the feature.
+  - Not chosen: a plain `cxx = "=1.0.198"` in the runtime crate (it would also bind `build.rs` users, whose glue comes from `cxx-build`), and only moving `cxx-gen` forward (the next cxx release breaks it again).
+  - Consequence: a CMake user's crate cannot contain another dependency that needs a newer `cxx` until a ferrobridge release moves `cxx-gen`. A test in `ferrobridge-cli` keeps the pin and `cxx-gen` in step.
+- **The order of the Cargo build is set on `cargo-prebuild_<crate>`**, Corrosion's hook for code generators. `cargo-build_<crate>` (decision 6) only runs after the build, so a dependency on it would not write `bridge.rs` in time.
+- **Linking.**
+  - `staticlib`: the crate and the bridge library depend on each other (the crate calls the shim, the glue calls cxx's runtime in the crate). Both directions are declared, so CMake repeats them on the link line for GNU ld.
+  - `bin`: `corrosion_link_libraries` with the bridge library and the target. Cargo does not watch libraries given with `-l`, so a change in a C++ source left the old executable in place. The module writes the libraries' hashes to `link.stamp`, which `include_external_bridge!` reads with `include_str!`. Libraries that the target links are not passed on; the user adds them with `corrosion_link_libraries`.
+  - `cdylib` is not supported.
+- **`$<COMPILE_LANGUAGE:…>`** in a target's options (PX4 uses it) is evaluated by writing one flags file per language (`flags-$<COMPILE_LANGUAGE>.txt`); only the CXX one is read.
+- **Limits, each with an error or a warning where the module can see it:** single-configuration generators only; a standard requested only with `target_compile_features` is not seen (use `CXX_STANDARD` or `STD`); an option with CMake's `SHELL:` prefix reaches the filter as one unknown flag (`⚠`; use `CLANG_ARGS`).
+
 ## References
 - `.claude/plans/m8-px4-measurement.md` (measurement, PX4 build notes, spike results)
-- `.claude/plans/m9-flags-as-data.plan.md` (the amendment's implementation and its PX4 check)
+- `.claude/plans/m9-flags-as-data.plan.md` (the first amendment's implementation and its PX4 check)
+- `.claude/plans/m10-cmake-integration.plan.md` (the second amendment's implementation)
 - ADR-0004 (committed generated code), ADR-0008 (build-time generation), ADR-0009 (multi-header bridges), ADR-0011 (libraries without exceptions), ADR-0012 (versioning)

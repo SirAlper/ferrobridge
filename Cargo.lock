@@ -261,6 +261,7 @@ name = "ferrobridge"
 version = "0.1.0"
 dependencies = [
  "cxx",
+ "cxxbridge-macro",
 ]
 
 [[package]]

@@ -9,9 +9,27 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
+# The tests build throwaway crates against the repository, not the package.
+exclude = ["tests/"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
 
+[features]
+# For bridges whose cxx C++ glue is written by `ferrobridge generate --cxx-glue` (CMake, ADR-0013):
+# `include_external_bridge!`, and the exact `cxx` the glue was written for. cxx puts its patch version
+# into every symbol, so a different `cxx` would not link. `build.rs` users do not need it.
+external-bridge = ["dep:cxxbridge-macro"]
+
 [dependencies]
 cxx = "1.0.198"
+
+# The pin of `external-bridge`: each `cxx` depends on exactly its own `cxxbridge-macro`, so this allows
+# only `cxx 1.0.198` (Cargo allows no second entry for `cxx` itself). `cfg(any())` is never true: the
+# entry takes part in version resolution and is not built, the way `cxx` keeps `cxx-build` in step.
+# The same patch as `cxx-gen` in `ferrobridge-cli`, checked by its tests.
+[target.'cfg(any())'.dependencies]
+cxxbridge-macro = { version = "=1.0.198", optional = true }

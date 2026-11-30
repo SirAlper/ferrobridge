@@ -1,0 +1,3 @@
+# Based on cpp/geometry.cc: it reads exactly `count` doubles from `lengths` and keeps nothing.
+[functions."geometry::total_length".params]
+lengths = { slice = "count" }

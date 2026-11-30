@@ -11,12 +11,16 @@ All notable changes to ferrobridge are recorded here. The format follows [Keep a
 - **`generate --cxx-glue`:** also writes cxx's C++ side (`bridge.rs.cc`, `bridge.rs.h`, `rust/cxx.h`) through `cxx-gen` 0.7.198, for build systems that compile the bridge's C++ themselves.
 - **`ferrobridge-build`:** `Build::compile_commands` and `Build::flags_file` (`generate` feature). Their flags reach both libclang and the C++ compiler (target flags only libclang); Cargo reruns on each header that was read instead of scanning include directories.
 
+- **CMake integration** (ADR-0013): `cmake/FerroBridge.cmake` provides `ferrobridge_add_bridge()`, available through `FetchContent` of this repository. It takes the flags from a C++ target, generates the bridge during the build (again when a header, also an indirect one, a flag or `ferrobridge.toml` changes), compiles the shim and the cxx glue with the project's toolchain and links them into a Rust `staticlib` or `bin` crate built by Corrosion. Sample project: `examples/cmake/`. Needs CMake 3.22 and Corrosion 0.5.
+- **`ferrobridge` crate:** `include_external_bridge!` and the feature `external-bridge`, which pins `cxx` to the version the glue was generated for (1.0.198).
+
 ### Changed
 
 - `--std` has no fixed default any more: an explicit `--std` wins, then a `-std=` from the flag sources, then `c++17` (unchanged when no flag source is given).
 
 ### Fixed
 
+- The message of `Error::NullPointer` was partly in Turkish; it is now "unexpected null pointer".
 - A method or function returning `const T` by value (e.g. PX4's `AlphaFilter<T>::update`) produced a bridge that did not compile (cxx spells the function's type without the `const`); it is now called through the shim.
 - Explicit specializations of a class template (`template <> struct is_floating_point<float>`) became several classes with the same Rust name; they are now reported as not bound.
 

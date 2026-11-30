@@ -185,9 +185,45 @@ ferrobridge generate include/vehicle.h --out-dir out --flags-file build/vehicle.
 - **What is dropped:** warnings, optimization and code generation flags (one `ℹ` line per kind, since they do not change how a header is read), and the compiler, `-c`, `-o` and the source file. Unknown flags are dropped with a `⚠` that lists them; pass them after `--`, which is never filtered.
 - **The standard:** `--std` if given, otherwise the `-std=` of the flags, otherwise C++17.
 - **`--depfile <path>`** writes a Make-syntax depfile: `bridge.rs` depends on every header the translation unit read, including indirect ones and system headers.
-- **`--cxx-glue`** also writes cxx's C++ side (`bridge.rs.cc`, `bridge.rs.h`, `rust/cxx.h`, generated with `cxx-gen`), for build systems that compile the bridge's C++ themselves (CMake support is the next step, ADR-0013).
+- **`--cxx-glue`** also writes cxx's C++ side (`bridge.rs.cc`, `bridge.rs.h`, `rust/cxx.h`, generated with `cxx-gen`), for build systems that compile the bridge's C++ themselves. The Rust crate then needs `ferrobridge` with the feature `external-bridge`, which pins `cxx` to the glue's version.
 
 `ferrobridge-build` takes the same sources in `build.rs` (`Build::compile_commands`, `Build::flags_file`, `generate` feature); there the flags also reach the C++ compiler, so the shim is compiled with the defines it was read with.
+
+### Using ferrobridge from CMake
+
+> Not in a release yet: this is on `main` and will be part of v0.2.
+
+`ferrobridge_add_bridge()` ([`cmake/FerroBridge.cmake`](cmake/FerroBridge.cmake), ADR-0013) generates a bridge during a CMake build, with the flags of the C++ target, and links it into a Rust crate built by [Corrosion](https://github.com/corrosion-rs/corrosion). No include path or define is repeated. CMake compiles all the C++, and the bridge is generated again when a header (also an indirect one), a flag or `ferrobridge.toml` changes. This is all that is added to an existing project ([`examples/cmake/`](examples/cmake/README.md)):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(Corrosion GIT_REPOSITORY https://github.com/corrosion-rs/corrosion.git GIT_TAG v0.5.2)
+FetchContent_Declare(ferrobridge GIT_REPOSITORY https://github.com/SirAlper/ferrobridge.git GIT_TAG v0.2.0)
+FetchContent_MakeAvailable(Corrosion ferrobridge)
+corrosion_import_crate(MANIFEST_PATH rust/Cargo.toml)
+ferrobridge_add_bridge(geometry
+    TARGET geometry
+    HEADERS cpp/include/geometry/geometry.h
+    INCLUDE_AS geometry/geometry.h
+    CONFIG ferrobridge.toml
+    DEPENDS geometry_units
+    CRATE sample_rust)
+target_link_libraries(sample PRIVATE sample_rust)
+```
+
+```toml
+[dependencies]
+cxx = "1.0"
+ferrobridge = { version = "0.2", features = ["external-bridge"] }
+```
+
+```rust
+pub mod geometry {
+    ferrobridge::include_external_bridge!("geometry"); // no build.rs
+}
+```
+
+Needs CMake 3.22, Corrosion 0.5, Ninja or Unix Makefiles, and the `ferrobridge` command in the same version as the module (checked while configuring). Options, variables and limits: [`examples/cmake/README.md`](examples/cmake/README.md).
 
 ### Ownership annotations (`ferrobridge.toml`)
 
@@ -270,7 +306,7 @@ ferrobridge parse include/mylib.h --std c++20 -- -I include -DMYLIB_EXPORT=
 
 ## Known limits
 
-- **Not supported yet** (planned for v0.2 and later): function templates, inheritance mapped to traits, callbacks/lambdas, direct field access on classes that are not value types, CMake integration, the C++ → Rust direction (left to [Zngur](https://github.com/HKalbasi/zngur)).
+- **Not supported yet** (planned for v0.2 and later): function templates, inheritance mapped to traits, callbacks/lambdas, direct field access on classes that are not value types, the C++ → Rust direction (left to [Zngur](https://github.com/HKalbasi/zngur)).
 - **Platform-dependent integers** (`long`, and `size_t` where it would reach the Rust signature) are not bound; use fixed-width types (`int64_t`, `uint32_t`).
 - **`operator[]` is not bound:** C++ does no bounds checks, so it would be undefined behavior from safe Rust.
 - **ferrobridge cannot know the preconditions of C++ functions.** If a C++ function has undefined behavior when its precondition is broken, a call to it from safe Rust has it too. ferrobridge turns what it can into checks (slices, null returns, enum values, UTF-8), and lists every promise from `ferrobridge.toml` at the top of the generated files.
@@ -290,6 +326,8 @@ ferrobridge parse include/mylib.h --std c++20 -- -I include -DMYLIB_EXPORT=
 | `ferrobridge-e2e` | End-to-end tests: generated bridges are compiled with real C++ and called from Rust |
 
 Working from a clone, `cargo run -p ferrobridge-cli -- <command>` runs the command without installing it.
+
+`examples/cmake/` (the CMake sample) builds only through CMake and is not part of the root workspace; test it with `cargo test -p ferrobridge-e2e --test cmake -- --ignored` (needs CMake and the network).
 
 `demo/ap_math/` is not part of the root workspace: because it links against ArduPilot, it is a separate crate licensed GPL-3.0-or-later (ADR-0008).
 
