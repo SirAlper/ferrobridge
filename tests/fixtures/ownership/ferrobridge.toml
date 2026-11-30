@@ -48,3 +48,11 @@ out = "borrowed"
 
 [functions."own::scale".params]
 value = "borrowed"
+
+# Stores the weight and returns the stored one (impl.cc).
+[functions."own::Widget::set_weight"]
+returns = "borrowed"
+
+# Declared but not defined: it would not link.
+[functions."own::Widget::undefined"]
+skip = true

@@ -128,6 +128,7 @@ fn ctor(params: Vec<Param>) -> Constructor {
     Constructor {
         params,
         noexcept: false,
+        implicit: false,
         location: loc(),
     }
 }
@@ -384,6 +385,25 @@ fn classes_without_constructors_get_a_note() {
     let plan = check(&module(vec![class("Point", Vec::new(), Vec::new())]));
     assert_eq!(plan.classes.len(), 1);
     assert!(plan.notes.iter().any(|n| n.name == "geo::Point"));
+}
+
+#[test]
+fn an_implicit_constructor_is_bound_except_for_value_types() {
+    let implicit = || Constructor {
+        implicit: true,
+        ..ctor(Vec::new())
+    };
+    let plan = check(&module(vec![class("Point", vec![implicit()], Vec::new())]));
+    assert_eq!(plan.classes[0].constructors.len(), 1);
+    assert!(plan.notes.is_empty(), "{:?}", plan.notes);
+
+    let mut value = pt();
+    if let Item::Class(c) = &mut value {
+        c.constructors = vec![implicit()];
+    }
+    let plan = check(&module(vec![value]));
+    assert!(plan.classes[0].value.is_some());
+    assert!(plan.classes[0].constructors.is_empty());
 }
 
 #[test]
@@ -802,6 +822,210 @@ fn borrowed_mutable_primitive_ref_returns() {
     );
     assert!(annotated_return(ret(), Some("borrowed"), Some(true), plain_point()).is_err());
     assert!(annotated_return(ret(), None, Some(false), plain_point()).is_err());
+}
+
+/// The method `Point::pick(params) -> ret`, with the given return annotation.
+fn annotated_pick(
+    params: Vec<Param>,
+    ret: QualType,
+    is_const: bool,
+    annotation: Option<&str>,
+) -> BridgePlan {
+    let point = class(
+        "Point",
+        Vec::new(),
+        vec![method("pick", params, ret, is_const)],
+    );
+    let toml = annotation.map_or_else(String::new, |a| {
+        format!("[functions.\"geo::Point::pick\"]\nreturns = \"{a}\"\n")
+    });
+    check_with(&module(vec![point]), &toml).unwrap()
+}
+
+/// Is `Point::pick(params) -> ret` bound without an annotation?
+fn pick_is_bound(params: Vec<Param>, ret: QualType, is_const: bool) -> bool {
+    !annotated_pick(params, ret, is_const, None).classes[0]
+        .methods
+        .is_empty()
+}
+
+#[test]
+fn a_reference_return_next_to_a_reference_parameter_is_ambiguous() {
+    let const_point = || q(lref(konst(record("Point"))));
+    let const_double = || q(lref(konst(f64_ty())));
+    let const_string = || q(lref(konst(Type::String)));
+    let const_vector = || q(lref(konst(vector(i32_ty()))));
+
+    // C++ may return the parameter itself, or something inside it.
+    for (parameter, ret) in [
+        (const_point(), const_point()),
+        (const_double(), const_double()),
+        (const_string(), const_string()),
+        (const_point(), const_double()),
+        (const_point(), const_string()),
+        (const_vector(), q(lref(konst(i32_ty())))),
+        (q(lref(q(record("Point")))), const_point()),
+    ] {
+        let params = vec![param("x", parameter.clone())];
+        assert!(
+            !pick_is_bound(params, ret.clone(), true),
+            "{parameter:?} -> {ret:?}"
+        );
+    }
+    // A mutable return may only be a mutable parameter.
+    let mut_point = || q(lref(q(record("Point"))));
+    assert!(!pick_is_bound(
+        vec![param("x", mut_point())],
+        mut_point(),
+        false
+    ));
+}
+
+#[test]
+fn a_reference_return_that_cannot_be_a_parameter_is_bound() {
+    let const_point = || q(lref(konst(record("Point"))));
+    let mut_point = || q(lref(q(record("Point"))));
+    let const_double = || q(lref(konst(f64_ty())));
+
+    // No reference parameter; by value; a compound assignment operator's signature; a number
+    // cannot contain an object, and is not another number.
+    for (params, ret, is_const) in [
+        (Vec::new(), const_point(), true),
+        (vec![param("i", q(i32_ty()))], const_point(), true),
+        (vec![param("o", const_point())], mut_point(), false),
+        (vec![param("x", const_double())], const_point(), true),
+        (
+            vec![param("i", q(lref(konst(i32_ty()))))],
+            const_double(),
+            true,
+        ),
+    ] {
+        assert!(
+            pick_is_bound(params.clone(), ret.clone(), is_const),
+            "{params:?} -> {ret:?}"
+        );
+    }
+}
+
+#[test]
+fn an_ambiguous_reference_return_is_bound_when_it_is_declared_borrowed() {
+    let params = || vec![param("x", q(lref(konst(f64_ty()))))];
+    let ret = || q(lref(konst(f64_ty())));
+
+    let plan = annotated_pick(params(), ret(), true, None);
+    assert!(plan.classes[0].methods.is_empty());
+    let reason = &plan.skipped[0].reason;
+    assert!(reason.contains("may be a parameter"), "{reason}");
+    assert_eq!(plan.suggestions.len(), 1);
+    assert_eq!(
+        plan.suggestions[0].target,
+        SuggestionTarget::Return {
+            options: vec![ReturnAnnotation::Borrowed]
+        }
+    );
+
+    let plan = annotated_pick(params(), ret(), true, Some("borrowed"));
+    assert_eq!(
+        plan.classes[0].methods[0].returns,
+        Returns::Value(reference(false, BridgeType::F64))
+    );
+    assert_eq!(plan.assumptions.len(), 1);
+    assert!(plan.annotation_warnings.is_empty());
+
+    // Where there is no doubt, the annotation is unnecessary, as before.
+    let plan = annotated_pick(Vec::new(), ret(), true, Some("borrowed"));
+    assert_eq!(plan.annotation_warnings.len(), 1);
+}
+
+#[test]
+fn an_annotation_needed_by_one_overload_is_not_unnecessary() {
+    let sample = || param("x", q(lref(konst(f64_ty()))));
+    let point = class(
+        "Point",
+        Vec::new(),
+        vec![
+            method("pick", vec![sample()], q(lref(konst(f64_ty()))), true),
+            method(
+                "pick",
+                vec![sample(), param("dt", q(f64_ty()))],
+                q(f64_ty()),
+                true,
+            ),
+        ],
+    );
+    let toml = "[functions.\"geo::Point::pick\"]\nreturns = \"borrowed\"\n";
+    let plan = check_with(&module(vec![point]), toml).unwrap();
+    assert_eq!(plan.classes[0].methods.len(), 2);
+    assert!(
+        plan.annotation_warnings.is_empty(),
+        "{:?}",
+        plan.annotation_warnings
+    );
+}
+
+#[test]
+fn slices_and_borrowed_pointers_make_a_reference_return_ambiguous_too() {
+    for annotation in ["\"borrowed\"", "{ slice = \"n\" }"] {
+        let pick = method(
+            "pick",
+            vec![
+                param("p", ptr(konst(f64_ty()))),
+                param("n", q(int("uint32_t", "unsigned int", 4, false, true))),
+            ],
+            q(lref(konst(f64_ty()))),
+            true,
+        );
+        let point = class("Point", Vec::new(), vec![pick]);
+        let toml = format!("[functions.\"geo::Point::pick\".params]\np = {annotation}\n");
+        let plan = check_with(&module(vec![point]), &toml).unwrap();
+        assert!(plan.classes[0].methods.is_empty(), "{annotation}");
+    }
+}
+
+#[test]
+fn skipped_functions_are_listed_and_not_bound() {
+    let items = || {
+        vec![
+            class(
+                "Point",
+                vec![ctor(Vec::new())],
+                vec![method("undefined", Vec::new(), q(f64_ty()), true)],
+            ),
+            function(
+                &["geo"],
+                "f",
+                vec![param("p", ptr(q(f64_ty())))],
+                q(Type::Void),
+            ),
+        ]
+    };
+    let toml = "[functions.\"geo::Point::undefined\"]\nskip = true\n\n\
+                [functions.\"geo::Point::Point\"]\nskip = true\n\n\
+                [functions.\"geo::f\"]\nskip = true\n";
+    let plan = check_with(&module(items()), toml).unwrap();
+    assert!(plan.functions.is_empty());
+    assert!(plan.classes[0].methods.is_empty());
+    assert!(plan.classes[0].constructors.is_empty());
+    let names: Vec<&str> = plan.skipped.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "geo::Point (constructor #1)",
+            "geo::Point::undefined",
+            "geo::f"
+        ]
+    );
+    for skipped in &plan.skipped {
+        assert!(skipped.reason.contains("skip = true"), "{}", skipped.reason);
+    }
+    // Nothing is left to annotate, and no promise was made.
+    assert!(plan.suggestions.is_empty());
+    assert!(plan.assumptions.is_empty());
+
+    // A name that is not in the header is still an error.
+    let errors =
+        check_with(&module(items()), "[functions.\"geo::nope\"]\nskip = true\n").unwrap_err();
+    assert!(errors[0].message.contains("geo::nope"));
 }
 
 #[test]

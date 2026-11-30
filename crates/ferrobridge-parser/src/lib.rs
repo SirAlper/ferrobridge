@@ -278,7 +278,28 @@ pub fn parse_headers_with_inclusions<P: AsRef<Path>>(
                 .ok_or(ParserError::ClangFailed(clang_sys::CXError_Failure))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let module = lower::lower(&tu, targets, &aliases);
+    let mut module = lower::lower(&tu, targets, &aliases);
+    let (probes, lines) = lower::new_probes(&module, &aliases);
+    if !probes.is_empty() {
+        // The classes are only known now, so the headers are read again with the questions after
+        // them. If that fails, the classes keep having no constructor.
+        unit.contents.push_str(&lines);
+        let probed = clang::TranslationUnit::parse(
+            &index,
+            &unit.name,
+            &args,
+            &[(unit.name.clone(), to_c_string(&unit.contents)?)],
+        );
+        if let Ok(probed) = probed {
+            if !probed
+                .diagnostics()
+                .iter()
+                .any(|d| d.severity >= clang_sys::CXDiagnostic_Error)
+            {
+                lower::add_implicit_constructors(&mut module, &probed, &probes);
+            }
+        }
+    }
     let mut inclusions: Vec<PathBuf> = tu
         .inclusions()
         .into_iter()

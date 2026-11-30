@@ -223,11 +223,11 @@ pub mod geometry {
 }
 ```
 
-Needs CMake 3.22, Corrosion 0.5, Ninja or Unix Makefiles, and the `ferrobridge` command in the same version as the module (checked while configuring). Options, variables and limits: [`examples/cmake/README.md`](examples/cmake/README.md).
+Needs CMake 3.22, Corrosion 0.5, Ninja or Unix Makefiles, and the `ferrobridge` command in the same version as the module (checked while configuring). Options, variables and limits: [`examples/cmake/README.md`](examples/cmake/README.md). A real project: the [PX4 demo](demo/px4/README.md).
 
 ### Ownership annotations (`ferrobridge.toml`)
 
-A C++ header does not say who owns a pointer or how long it lives; ferrobridge **does not guess**. Items with raw pointers (`T*`) and non-const primitive references (`double& out`) are not bound until you annotate them. A draft for the places waiting for annotations:
+A C++ header does not say who owns a pointer or how long it lives; ferrobridge **does not guess**. Items with raw pointers (`T*`), non-const primitive references (`double& out`) and methods that return a reference while taking one (C++ may return the parameter itself) are not bound until you annotate them. A draft for the places waiting for annotations:
 
 ```bash
 ferrobridge suggest include/vehicle.h > ferrobridge.toml
@@ -254,6 +254,14 @@ out = "borrowed"
 # `p` is an array with as many elements as the `len` parameter; used only during the call.
 [functions."crc_crc8".params]
 p = { slice = "len" }
+
+# Returns a reference and takes one: the result is the object's own, not the parameter.
+[functions."geo::Filter::update"]
+returns = "borrowed"
+
+# Left out on purpose, e.g. declared but defined nowhere (it would not link).
+[functions."geo::Filter::response"]
+skip = true
 
 # Instantiate class templates with concrete types (types the library really instantiates).
 [templates]
@@ -310,6 +318,7 @@ ferrobridge parse include/mylib.h --std c++20 -- -I include -DMYLIB_EXPORT=
 - **Platform-dependent integers** (`long`, and `size_t` where it would reach the Rust signature) are not bound; use fixed-width types (`int64_t`, `uint32_t`).
 - **`operator[]` is not bound:** C++ does no bounds checks, so it would be undefined behavior from safe Rust.
 - **ferrobridge cannot know the preconditions of C++ functions.** If a C++ function has undefined behavior when its precondition is broken, a call to it from safe Rust has it too. ferrobridge turns what it can into checks (slices, null returns, enum values, UTF-8), and lists every promise from `ferrobridge.toml` at the top of the generated files.
+- **A `const T&` parameter (and a non-const reference to a class) is assumed to be used only during the call.** If C++ keeps it (e.g. a constructor that stores the reference), leave that item out with `skip = true`; safe Rust cannot see that the referenced value must live longer.
 - Every item that is not bound is printed with its reason; nothing is skipped silently.
 
 ## Workspace
@@ -328,6 +337,8 @@ ferrobridge parse include/mylib.h --std c++20 -- -I include -DMYLIB_EXPORT=
 Working from a clone, `cargo run -p ferrobridge-cli -- <command>` runs the command without installing it.
 
 `examples/cmake/` (the CMake sample) builds only through CMake and is not part of the root workspace; test it with `cargo test -p ferrobridge-e2e --test cmake -- --ignored` (needs CMake and the network).
+
+`demo/px4/` is a PX4 SITL module: PX4's `geo` and `mathlib` called from Rust through `ferrobridge_add_bridge()` ([`demo/px4/`](demo/px4/README.md)). It builds only as part of PX4.
 
 `demo/ap_math/` is not part of the root workspace: because it links against ArduPilot, it is a separate crate licensed GPL-3.0-or-later (ADR-0008).
 

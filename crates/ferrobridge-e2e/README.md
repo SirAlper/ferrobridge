@@ -14,6 +14,7 @@ End-to-end tests: the bridges produced by `ferrobridge generate` are compiled to
 | value_types | `tests/fixtures/value_types/{input.h,impl.cc,ferrobridge.toml}` | `src/generated/value_types/` | `tests/value_types.rs` |
 | operators | `tests/fixtures/operators/{input.h,impl.cc}` | `src/generated/operators/` | `tests/operators.rs` |
 | no_exceptions | `tests/fixtures/no_exceptions/{input.h,impl.cc,ferrobridge.toml}` | `src/generated/no_exceptions/` | `tests/no_exceptions.rs` |
+| implicit_constructors | `tests/fixtures/implicit_constructors/{input.h,impl.cc,ferrobridge.toml}` | `src/generated/implicit_constructors/` | `tests/implicit_constructors.rs` |
 | multi_header | `tests/fixtures/multi_header/{geometry.h,input.h,impl.cc}` | `src/generated/multi_header/` | `tests/multi_header.rs` |
 
 ## Regenerating the generated files
@@ -21,7 +22,7 @@ End-to-end tests: the bridges produced by `ferrobridge generate` are compiled to
 `src/generated/` is never edited by hand. When the generator or a fixture header changes, run this from the repository root:
 
 ```bash
-for f in classes enums strings ownership vectors slices inline_and_constants multi_header value_types operators no_exceptions; do
+for f in classes enums strings ownership vectors slices inline_and_constants multi_header value_types operators no_exceptions implicit_constructors; do
   headers=(tests/fixtures/$f/*.h); include=()
   for h in "${headers[@]}"; do include+=(--include-as "$f/$(basename "$h")"); done
   config=(); [ -f tests/fixtures/$f/ferrobridge.toml ] && config=(--config tests/fixtures/$f/ferrobridge.toml)
@@ -31,6 +32,6 @@ for f in classes enums strings ownership vectors slices inline_and_constants mul
 done
 ```
 
-All `.h` files in a fixture directory (not subdirectories) are the bridge's headers; most fixtures have only `input.h`. If a fixture has a `ferrobridge.toml` next to it, it is passed with `--config` (currently `ownership`, `slices`, `value_types` and `no_exceptions`). When adding a fixture, update both the `FIXTURES` list in `build.rs` and the `E2E_FIXTURES` list in `ferrobridge-cli/tests/generate.rs`.
+All `.h` files in a fixture directory (not subdirectories) are the bridge's headers; most fixtures have only `input.h`. If a fixture has a `ferrobridge.toml` next to it, it is passed with `--config` (currently `ownership`, `slices`, `value_types`, `no_exceptions` and `implicit_constructors`). When adding a fixture, update both the `FIXTURES` list in `build.rs` and the `E2E_FIXTURES` list in `ferrobridge-cli/tests/generate.rs`.
 
 The `generated_files_match_the_committed_e2e_files` test in `ferrobridge-cli` fails when the committed files differ from the generator's current output.

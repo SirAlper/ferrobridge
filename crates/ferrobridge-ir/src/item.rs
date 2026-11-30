@@ -132,6 +132,9 @@ pub struct Constructor {
     pub params: Vec<Param>,
     /// Is there a guarantee not to throw?
     pub noexcept: bool,
+    /// Not declared: the compiler provides it (a default constructor). The location is the class's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub implicit: bool,
     /// Where the declaration is in the source.
     pub location: SourceLocation,
 }

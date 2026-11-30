@@ -151,3 +151,16 @@ fn unannotated_and_untyped_items_are_not_bound() {
         assert!(!bridge.contains(name), "{name} should not have been bound");
     }
 }
+
+#[test]
+fn a_reference_return_declared_borrowed_belongs_to_the_object() -> ferrobridge::Result<()> {
+    let _guard = counters();
+    let mut widget = own::make_widget(1)?.expect("not null");
+    let stored = {
+        let weight = 2.5;
+        widget.set_weight(&weight)?
+    };
+    // `weight` is gone; the result is the object's own copy.
+    assert!(close(*stored, 2.5));
+    Ok(())
+}

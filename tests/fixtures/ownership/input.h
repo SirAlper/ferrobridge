@@ -27,6 +27,13 @@ class Widget {
   double* weight_slot();
   double& weight();
 
+  // A reference return next to a reference parameter: `borrowed` says it is the object's own weight.
+  const double& set_weight(const double& weight);
+  // Returns the larger of the two; may be the parameter, so it is deliberately not annotated.
+  const double& heavier(const double& other) const;
+  // Left out with `skip = true`: declared but not defined, as some libraries do.
+  double undefined() const;
+
   // `borrowed` parameters: used only during the call.
   void copy_id_from(const Widget* other);
   void swap_ids(Widget* other);

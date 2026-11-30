@@ -17,7 +17,18 @@ expression: portable(&module)
         "kind": "public",
         "is_virtual": false
       },
-      "constructors": [],
+      "constructors": [
+        {
+          "params": [],
+          "noexcept": true,
+          "implicit": true,
+          "location": {
+            "file": "input.h",
+            "line": 8,
+            "column": 8
+          }
+        }
+      ],
       "methods": [],
       "unsupported_members": [],
       "fields": [

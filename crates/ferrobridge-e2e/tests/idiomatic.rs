@@ -38,7 +38,7 @@ fn safe_api_tests_use_no_cxx_types_or_unsafe() {
         checked += 1;
     }
     assert_eq!(
-        checked, 13,
+        checked, 14,
         "the expected safe API test files were not found"
     );
 }

@@ -1,0 +1,80 @@
+# Annotations for PX4 v1.18.0 `geo` and `mathlib`, written after reading the sources named below.
+
+# Neither `geo`, `mathlib` nor the parts of `matrix` they use contain a `throw` (checked with grep over
+# src/lib/geo, src/lib/mathlib and src/lib/matrix/matrix).
+[library]
+exceptions = false
+
+[templates]
+AlphaFilterf = "AlphaFilter<float>"
+FilteredDerivativef = "FilteredDerivative<float>"
+LowPassFilter2pf = "math::LowPassFilter2p<float>"
+NotchFilterf = "math::NotchFilter<float>"
+WelfordMeanf = "math::WelfordMean<float>"
+SecondOrderReferenceModelf = "math::SecondOrderReferenceModel<float>"
+# Used in the signatures of geo and mathlib.
+Vector2f = "matrix::Vector2<float>"
+Vector3f = "matrix::Vector3<float>"
+
+# ---- mathlib ----
+# Declared (filter/LowPassFilter2p.hpp:125) but defined nowhere in PX4: it would not link.
+[functions."math::LowPassFilter2pf::getMagnitudeResponse"]
+skip = true
+
+# Returns the member `_filter_state` (filter/AlphaFilter.hpp:121-125).
+[functions."AlphaFilterf::update"]
+returns = "borrowed"
+
+# Returns the state of the member `_alpha_filter` (filter/FilteredDerivative.hpp:87-104).
+[functions."FilteredDerivativef::update"]
+returns = "borrowed"
+
+# ---- geo: output parameters, written and not kept ----
+# geo.cpp:128-139
+[functions.create_waypoint_from_line_and_dist.params]
+lat_target = "borrowed"
+lon_target = "borrowed"
+
+# geo.cpp:141-158
+[functions.waypoint_from_heading_and_distance.params]
+lat_target = "borrowed"
+lon_target = "borrowed"
+
+# geo.cpp:176-187
+[functions.get_vector_to_next_waypoint.params]
+v_n = "borrowed"
+v_e = "borrowed"
+
+# geo.cpp:189-204
+[functions.get_vector_to_next_waypoint_fast.params]
+v_n = "borrowed"
+v_e = "borrowed"
+
+# geo.cpp:206-214
+[functions.add_vector_to_global_position.params]
+lat_res = "borrowed"
+lon_res = "borrowed"
+
+# geo.cpp:262-343
+[functions.get_distance_to_arc.params]
+crosstrack_error = "borrowed"
+
+# geo.cpp:345-367
+[functions.get_distance_to_point_global_wgs84.params]
+dist_xy = "borrowed"
+dist_z = "borrowed"
+
+# geo.cpp:369-381
+[functions.mavlink_wpm_distance_to_point_local.params]
+dist_xy = "borrowed"
+dist_z = "borrowed"
+
+# geo.cpp:67-88
+[functions."MapProjection::project".params]
+x = "borrowed"
+y = "borrowed"
+
+# geo.cpp:90-110
+[functions."MapProjection::reproject".params]
+lat = "borrowed"
+lon = "borrowed"

@@ -49,6 +49,16 @@ Change a header, the define in `CMakeLists.txt` or `ferrobridge.toml` and build 
 | `FERROBRIDGE_EXECUTABLE` | The `ferrobridge` command; found in `PATH` by default |
 | `FERROBRIDGE_LIBCLANG_PATH` | The directory of libclang, used during the build; the environment variable `LIBCLANG_PATH` while configuring by default |
 
+### A library that is defined later
+
+`TARGET` must exist when `ferrobridge_add_bridge` is called. If the project defines the library later (PX4 does this for external modules, see `demo/px4`), add a small library that is linked to it **by name**, and use that as `TARGET`. CMake resolves the name later, and the small library is compiled with the flags that are set for your directory:
+
+```cmake
+add_library(my_math STATIC my_math.cpp) # e.g. only an #include
+target_link_libraries(my_math PUBLIC geo) # `geo` may be defined later
+ferrobridge_add_bridge(math TARGET my_math HEADERS … CRATE …)
+```
+
 ### Rules and limits
 
 - **One Rust `staticlib` per executable.** Each one contains the Rust standard library, so put several Rust modules of one program into one crate. A crate can have several bridges.

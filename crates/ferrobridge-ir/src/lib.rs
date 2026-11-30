@@ -100,6 +100,7 @@ mod tests {
                             ty: int32(),
                         }],
                         noexcept: false,
+                        implicit: false,
                         location: location(4),
                     }],
                     methods: vec![Method {

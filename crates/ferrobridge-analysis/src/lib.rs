@@ -41,7 +41,7 @@ use rules::{Known, KnownClass, Need};
 
 const REASON_ABSTRACT: &str =
     "The class is abstract (it has a pure virtual method); it cannot be created directly.";
-const NOTE_NO_CONSTRUCTOR: &str = "No explicitly declared public constructor; in Rust it can only be used \
+const NOTE_NO_CONSTRUCTOR: &str = "No usable public constructor; in Rust it can only be used \
      with objects returned by other functions.";
 const REASON_ANONYMOUS_NAMESPACE: &str =
     "Types in an anonymous namespace cannot be used from outside the header.";
@@ -49,6 +49,8 @@ const REASON_OPERATOR_KIND: &str = "This operator has no defined Rust counterpar
 const REASON_FIELD: &str = "Direct access to fields is a v0.2 goal; use accessor methods.";
 const REASON_ANONYMOUS_CONSTANT: &str =
     "Constants in an anonymous namespace have no name that can be written from Rust.";
+
+const REASON_SKIP: &str = "Left out on purpose: `skip = true` in `ferrobridge.toml`.";
 
 const PROMISE_BORROWED_POINTER: &str = "the pointer points to a single object (not an array), is not \
      null, and is used only during the call and not kept";
@@ -81,6 +83,8 @@ pub fn check(
         seen: BTreeMap::new(),
         returns_seen: BTreeSet::new(),
         applied_overloads: BTreeMap::new(),
+        unneeded: Vec::new(),
+        applied_subjects: BTreeSet::new(),
         slice_errors: Vec::new(),
     };
     checker.known = known_types(module, &mut checker.plan);
@@ -128,6 +132,7 @@ pub fn check(
     if !errors.is_empty() {
         return Err(errors);
     }
+    checker.warn_unneeded();
     checker.warn_shared_overloads();
     let mut plan = checker.plan;
     assign_names(&mut plan);
@@ -146,6 +151,10 @@ struct Checker<'a> {
     returns_seen: BTreeSet<String>,
     /// Signatures of the overloads an annotation was really applied to, by key.
     applied_overloads: BTreeMap<String, Vec<String>>,
+    /// Annotations an overload did not need: (key, subject, the warning).
+    unneeded: Vec<(String, String, AnnotationIssue)>,
+    /// The (key, subject) pairs an annotation was really applied to, in any overload.
+    applied_subjects: BTreeSet<(String, String)>,
     /// `slice` annotations that do not match the signature.
     slice_errors: Vec<AnnotationIssue>,
 }
@@ -253,16 +262,25 @@ impl Checker<'_> {
                 ));
             }
         } else {
-            // A value type can be constructed from its fields; the note is unnecessary.
+            // A value type can be constructed from its fields; the note and an implicit constructor
+            // are unnecessary.
             if class.constructors.is_empty() && value.is_none() {
                 self.plan
                     .notes
                     .push(skipped(&class_name, NOTE_NO_CONSTRUCTOR, &class.location));
             }
             for (index, constructor) in class.constructors.iter().enumerate() {
+                if constructor.implicit && value.is_some() {
+                    continue;
+                }
+                let display = if constructor.implicit {
+                    format!("{class_name} (implicit constructor)")
+                } else {
+                    format!("{class_name} (constructor #{})", index + 1)
+                };
                 if let Some(mut bound) = self.bind(Candidate {
                     key: constructor_key.clone(),
-                    display: format!("{class_name} (constructor #{})", index + 1),
+                    display,
                     callee: Callee::Constructor {
                         class: type_ref.clone(),
                     },
@@ -360,6 +378,12 @@ impl Checker<'_> {
         } = candidate;
         self.mark_seen(&key, params, return_type.is_some());
         let annotation = self.annotations.functions.get(&key);
+        if annotation.is_some_and(|a| a.skip.is_some()) {
+            self.plan
+                .skipped
+                .push(skipped(&display, REASON_SKIP, location));
+            return None;
+        }
         let origin = |line: usize| self.origin(line);
 
         let mut first_failure: Option<String> = None;
@@ -470,7 +494,8 @@ impl Checker<'_> {
                                 origin: origin(given.line),
                             });
                         } else {
-                            warnings.push(unneeded(&origin(given.line), &key, &subject, &param.ty));
+                            let issue = unneeded(&origin(given.line), &key, &subject, &param.ty);
+                            warnings.push((key.clone(), subject, issue));
                         }
                     }
                     bound_params.push(ParamPlan {
@@ -516,6 +541,7 @@ impl Checker<'_> {
             let given = annotation.and_then(|a| a.returns.as_ref());
             match rules::return_type(
                 return_type,
+                params,
                 &self.known,
                 receiver_mutable,
                 given.map(|l| l.value),
@@ -536,12 +562,8 @@ impl Checker<'_> {
                                 origin: origin(given.line),
                             });
                         } else {
-                            warnings.push(unneeded(
-                                &origin(given.line),
-                                &key,
-                                "return",
-                                return_type,
-                            ));
+                            let issue = unneeded(&origin(given.line), &key, "return", return_type);
+                            warnings.push((key.clone(), "return".to_owned(), issue));
                         }
                     }
                     always_fallible = matches!(rule.returns, Returns::BorrowedPointer { .. });
@@ -566,7 +588,7 @@ impl Checker<'_> {
             }
         }
 
-        self.plan.annotation_warnings.extend(warnings);
+        self.unneeded.extend(warnings);
         if let Some(reason) = first_failure {
             self.plan.skipped.push(skipped(&display, &reason, location));
             if all_annotatable {
@@ -593,6 +615,11 @@ impl Checker<'_> {
                 .or_default()
                 .push(signature(&key, params));
         }
+        self.applied_subjects.extend(
+            assumptions
+                .iter()
+                .map(|a| (a.name.clone(), a.subject.clone())),
+        );
         self.plan.assumptions.extend(assumptions);
         lengths.sort_by_key(|l| l.position);
         Some(FunctionPlan {
@@ -710,6 +737,15 @@ impl Checker<'_> {
         }
         if has_return {
             self.returns_seen.insert(key.to_owned());
+        }
+    }
+
+    /// Warns about annotations that no overload needed.
+    fn warn_unneeded(&mut self) {
+        for (key, subject, issue) in std::mem::take(&mut self.unneeded) {
+            if !self.applied_subjects.contains(&(key, subject)) {
+                self.plan.annotation_warnings.push(issue);
+            }
         }
     }
 

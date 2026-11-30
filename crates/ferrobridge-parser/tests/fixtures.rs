@@ -75,6 +75,35 @@ fn free_functions() {
     snapshot("free_functions");
 }
 
+/// Which classes get an implicit constructor, as the compiler says.
+#[test]
+fn implicit_constructors() {
+    let options = ParseOptions {
+        instantiate: vec![("LastF64".to_owned(), "imp::Last<double>".to_owned())],
+        ..ParseOptions::default()
+    };
+    let module = parse_header(&fixture("implicit_constructors"), &options).unwrap();
+    let mut found: Vec<(String, bool)> = Vec::new();
+    for item in &module.items {
+        let ferrobridge_ir::Item::Class(class) = item else {
+            continue;
+        };
+        for constructor in &class.constructors {
+            if constructor.implicit {
+                assert!(constructor.params.is_empty());
+                assert_eq!(constructor.location, class.location);
+                found.push((class.name.clone(), constructor.noexcept));
+            }
+        }
+    }
+    found.sort();
+    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["LastF64", "Mean", "Named", "Point", "Zeroed"]);
+    let noexcept = |name: &str| found.iter().find(|(n, _)| n == name).unwrap().1;
+    assert!(noexcept("Mean"));
+    assert!(noexcept("LastF64"));
+}
+
 #[test]
 fn primitive_types() {
     snapshot("primitive_types");

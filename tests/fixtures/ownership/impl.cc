@@ -39,6 +39,13 @@ const Widget* Widget::child_named(const std::string& name) const {
 }
 double* Widget::weight_slot() { return &weight_; }
 double& Widget::weight() { return weight_; }
+const double& Widget::set_weight(const double& weight) {
+  weight_ = weight;
+  return weight_;
+}
+const double& Widget::heavier(const double& other) const {
+  return other > weight_ ? other : weight_;
+}
 
 void Widget::copy_id_from(const Widget* other) { id_ = other->id_; }
 void Widget::swap_ids(Widget* other) { std::swap(id_, other->id_); }
