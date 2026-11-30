@@ -106,7 +106,7 @@ We would know we were right when at least 80% of the public API of ArduPilot's `
 | 10 | CMake integration | With `ferrobridge_add_bridge()` and Corrosion, a sample CMake project adds a Rust target that calls a C++ library through a generated bridge, including a header generated during the build; ≤ 10 CMake lines; it builds in CI on Linux and macOS and regenerates when a header (also an indirectly included one), a flag or `ferrobridge.toml` changes | complete | `.claude/plans/m10-cmake-integration.plan.md` |
 | 11 | PX4 demo | An out-of-tree PX4 SITL module (`demo/px4/`) calls `geo` and `mathlib` from Rust through one bridge; ≥ 60% of their 146 public items bound, `geo` fully; no flag is repeated by hand | complete | `.claude/plans/m11-px4-demo.plan.md` |
 | 12 | References that C++ may keep | A reference is bound without an annotation only if C++ has no place to keep it; 18 of 20 reproduced cases are not bound, the other 2 (global state) are documented; no new line in the fixtures, `AP_Math` and PX4 | complete | `.claude/plans/adr-0014-kept-references.plan.md` |
-| 13 | v0.2 release | v0.2.0 on crates.io with the CMake module documented; CHANGELOG, README and the PX4 demo are public | in progress | `docs/releasing.md` |
+| 13 | v0.2 release | v0.2.0 on crates.io with the CMake module documented; CHANGELOG, README and the PX4 demo are public | complete | `docs/releasing.md` |
 
 ## Open Questions
 **v0.2:**
