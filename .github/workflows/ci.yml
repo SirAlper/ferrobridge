@@ -163,3 +163,52 @@ jobs:
           git checkout -q FETCH_HEAD
       - run: cargo test --manifest-path demo/ap_math/Cargo.toml
       - run: cargo run --manifest-path demo/ap_math/Cargo.toml --example tour
+
+  # The PX4 demo (demo/px4, ADR-0013): PX4 SITL is built with the demo as an external module, and the
+  # Rust code runs inside `px4`. Linux only; PX4 is cloned from outside, at a fixed tag, with the
+  # submodules SITL needs.
+  px4:
+    name: px4 demo (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PX4_TAG: v1.18.0
+      PX4_DIR: ${{ github.workspace }}/PX4-Autopilot
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: px4-ccache-${{ env.PX4_TAG }}-${{ github.sha }}
+          restore-keys: px4-ccache-${{ env.PX4_TAG }}-
+      - name: libclang, Ninja and ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-18-dev clang-18 python3-clang-18 ninja-build ccache
+          echo "LIBCLANG_PATH=/usr/lib/llvm-18/lib" >> "$GITHUB_ENV"
+      - name: PX4 (shallow clone)
+        run: |
+          git clone -q --depth 1 --branch "$PX4_TAG" https://github.com/PX4/PX4-Autopilot.git "$PX4_DIR"
+          git -C "$PX4_DIR" submodule update -q --init --depth 1 \
+            src/drivers/gps/devices src/lib/events/libevents src/lib/heatshrink/heatshrink \
+            src/modules/mavlink/mavlink src/modules/uxrce_dds_client/Micro-XRCE-DDS-Client
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/px4"
+          "$RUNNER_TEMP/px4/bin/pip" install -q 'empy<4' future jinja2 jsonschema kconfiglib lark packaging \
+            pyros-genmsg pyyaml setuptools six toml
+          echo "$RUNNER_TEMP/px4/bin" >> "$GITHUB_PATH"
+      - run: cargo build -p ferrobridge-cli
+      - name: Build PX4 SITL with the demo
+        run: |
+          cmake -S "$PX4_DIR" -B "$PX4_DIR/build/px4_sitl_default" -G Ninja -DCONFIG=px4_sitl_default \
+            -DEXTERNAL_MODULES_LOCATION="$PWD/demo/px4" \
+            -DFERROBRIDGE_EXECUTABLE="$PWD/target/debug/ferrobridge"
+          cmake --build "$PX4_DIR/build/px4_sitl_default" --target px4
+          ccache --show-stats
+      - run: demo/px4/check.sh "$PX4_DIR/build/px4_sitl_default"
+      - name: Coverage (at least 60% of geo and mathlib)
+        run: FERROBRIDGE_EXECUTABLE=target/debug/ferrobridge python3 demo/px4/coverage.py --min 88
+      - name: The PX4 checkout is not modified
+        run: test -z "$(git -C "$PX4_DIR" status --porcelain)"

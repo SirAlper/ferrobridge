@@ -51,3 +51,7 @@ pub mod operators;
 /// `tests/fixtures/no_exceptions`: `[library] exceptions = false`.
 #[path = "generated/no_exceptions/bridge.rs"]
 pub mod no_exceptions;
+
+/// `tests/fixtures/implicit_constructors`: classes whose default constructor is not declared.
+#[path = "generated/implicit_constructors/bridge.rs"]
+pub mod implicit_constructors;

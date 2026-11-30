@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use ferrobridge_ir::{ConstantValue, Destructor, QualType, Type};
+use ferrobridge_ir::{ConstantValue, Destructor, Param, QualType, Type};
 
 use crate::config::{ParamAnnotation, ReturnAnnotation};
 use crate::plan::{BridgeType, IntType, Pass, Returns, TypeRef};
@@ -27,6 +27,9 @@ const REASON_VECTOR_BY_VALUE: &str =
 const REASON_RVALUE: &str = "Rvalue references (`T&&`) are not supported yet.";
 const REASON_REF_RETURN_FREE: &str = "The lifetime of a reference returned by a free or static function \
      is unclear (it would have to be `'static`); to be handled in a later milestone.";
+const REASON_REF_RETURN_AMBIGUOUS: &str = "The returned reference may be a parameter (the method takes a \
+     reference too) or something the object owns; the header does not say which. If it belongs to the \
+     object, annotate the return as `borrowed` in `ferrobridge.toml`.";
 const REASON_BORROWED_RETURN_FREE: &str = "A `borrowed` return is supported only on methods \
      (the reference is tied to the object); on free/static functions the lifetime would have to be `'static`, \
      to be handled in a later milestone.";
@@ -218,10 +221,12 @@ pub(crate) fn param_type(
     }
 }
 
-/// Lowers a return type. `receiver_mutable`: for a method, whether the receiver is mutable;
-/// `None` for a free/static function.
+/// Lowers a return type. `params`: the function's parameters, one of which a returned reference may
+/// be. `receiver_mutable`: for a method, whether the receiver is mutable; `None` for a free/static
+/// function.
 pub(crate) fn return_type(
     qt: &QualType,
+    params: &[Param],
     known: &Known,
     receiver_mutable: Option<bool>,
     annotation: Option<ReturnAnnotation>,
@@ -254,19 +259,55 @@ pub(crate) fn return_type(
         Type::UniquePtr { pointee } => Ok(plain(Returns::Value(BridgeType::UniquePtr(Box::new(
             unique_inner(pointee, known)?,
         ))))),
-        Type::LValueRef { referent } => ref_return(referent, known, receiver_mutable, annotation)
-            .map(|(ty, applied)| ReturnRule {
-                returns: Returns::Value(ty),
-                applied,
-            }),
+        Type::LValueRef { referent } => {
+            let ambiguous = may_be_a_param(referent, params, known);
+            ref_return(referent, ambiguous, known, receiver_mutable, annotation).map(
+                |(ty, applied)| ReturnRule {
+                    returns: Returns::Value(ty),
+                    applied,
+                },
+            )
+        }
         Type::Pointer { pointee } => pointer_return(pointee, known, receiver_mutable, annotation),
         other => Ok(plain(Returns::Value(non_ref(other, known)?))),
     }
 }
 
-/// A `T&` returned by a method. A primitive `T&` needs an annotation; the others follow the type table.
+/// May a returned reference to `referent` be one of the parameters, or something inside it? The
+/// result would then live as long as that argument, not as long as the object.
+///
+/// Only what C++ rules out is excluded: a mutable reference does not come from a `const`
+/// parameter, and a number is neither another kind of number nor does it contain an object.
+fn may_be_a_param(referent: &QualType, params: &[Param], known: &Known) -> bool {
+    // `None` for anything that is not a number (or an enum).
+    let number = |ty: &Type| match ty {
+        Type::Bool | Type::Integer { .. } | Type::Float { .. } | Type::Enum { .. } => {
+            non_ref(ty, known).ok()
+        }
+        _ => None,
+    };
+    params.iter().any(|param| {
+        let (Type::LValueRef { referent: target } | Type::Pointer { pointee: target }) =
+            &param.ty.ty
+        else {
+            return false;
+        };
+        if !referent.is_const && target.is_const {
+            return false;
+        }
+        match (number(&target.ty), number(&referent.ty)) {
+            (Some(_), None) => false,
+            (Some(target), Some(returned)) => target == returned,
+            (None, _) => true,
+        }
+    })
+}
+
+/// A `T&` returned by a method. A primitive `T&` and a reference that may be a parameter
+/// (`ambiguous`) need an annotation; the others follow the type table.
 fn ref_return(
     referent: &QualType,
+    ambiguous: bool,
     known: &Known,
     receiver_mutable: Option<bool>,
     annotation: Option<ReturnAnnotation>,
@@ -293,7 +334,13 @@ fn ref_return(
     if matches!(reference, BridgeType::Ref { mutable: true, .. }) && !receiver_mutable {
         return Err(REASON_MUT_REF_FROM_CONST.into());
     }
-    Ok((reference, false))
+    if ambiguous && annotation != Some(ReturnAnnotation::Borrowed) {
+        return Err(Rejection {
+            reason: REASON_REF_RETURN_AMBIGUOUS.to_owned(),
+            need: Some(Need::Return(vec![ReturnAnnotation::Borrowed])),
+        });
+    }
+    Ok((reference, ambiguous))
 }
 
 /// A returned `T*`: not bound without an annotation.

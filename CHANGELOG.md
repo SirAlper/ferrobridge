@@ -14,12 +14,18 @@ All notable changes to ferrobridge are recorded here. The format follows [Keep a
 - **CMake integration** (ADR-0013): `cmake/FerroBridge.cmake` provides `ferrobridge_add_bridge()`, available through `FetchContent` of this repository. It takes the flags from a C++ target, generates the bridge during the build (again when a header, also an indirect one, a flag or `ferrobridge.toml` changes), compiles the shim and the cxx glue with the project's toolchain and links them into a Rust `staticlib` or `bin` crate built by Corrosion. Sample project: `examples/cmake/`. Needs CMake 3.22 and Corrosion 0.5.
 - **`ferrobridge` crate:** `include_external_bridge!` and the feature `external-bridge`, which pins `cxx` to the version the glue was generated for (1.0.198).
 
+- **`skip = true`** in `ferrobridge.toml` leaves a function, method or constructor out on purpose (e.g. one that is declared but never defined); it is listed with that reason.
+- **Implicit default constructors:** a class without a declared constructor gets `new()` if the compiler says it is default-constructible. Value types are unchanged.
+- **PX4 demo** (`demo/px4/`): an out-of-tree PX4 SITL module that calls `geo` and `mathlib` from Rust; 91 of their 146 public items (62%) are callable, `geo` fully. Built and run in CI on Linux.
+
 ### Changed
 
+- An annotation that one overload needs is no longer reported as unnecessary for the others.
 - `--std` has no fixed default any more: an explicit `--std` wins, then a `-std=` from the flag sources, then `c++17` (unchanged when no flag source is given).
 
 ### Fixed
 
+- **Soundness:** a method that returns a reference while taking a reference, a `borrowed` pointer or a slice was bound with the lifetime of the object, although C++ may return the parameter (`const T& pick(const T& x)`). Safe Rust could keep a dangling reference. Such a method is now bound only with `returns = "borrowed"`; `ferrobridge suggest` lists the places. Affects 0.1.0.
 - The message of `Error::NullPointer` was partly in Turkish; it is now "unexpected null pointer".
 - A method or function returning `const T` by value (e.g. PX4's `AlphaFilter<T>::update`) produced a bridge that did not compile (cxx spells the function's type without the `const`); it is now called through the shim.
 - Explicit specializations of a class template (`template <> struct is_floating_point<float>`) became several classes with the same Rust name; they are now reported as not bound.

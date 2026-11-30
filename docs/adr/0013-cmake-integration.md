@@ -169,8 +169,17 @@ Milestone 10 implemented decisions 1, 2, 5, 6, 7 and 9. These points differ from
 - **`$<COMPILE_LANGUAGE:…>`** in a target's options (PX4 uses it) is evaluated by writing one flags file per language (`flags-$<COMPILE_LANGUAGE>.txt`); only the CXX one is read.
 - **Limits, each with an error or a warning where the module can see it:** single-configuration generators only; a standard requested only with `target_compile_features` is not seen (use `CXX_STANDARD` or `STD`); an option with CMake's `SHELL:` prefix reaches the filter as one unknown flag (`⚠`; use `CLANG_ARGS`).
 
+## Amendment (2026-11-30, Milestone 11)
+The PX4 demo (decision 10) is in `demo/px4/`, checked with PX4 `v1.18.0`.
+
+- **`TARGET` is a helper library.** PX4 adds external modules before `src/lib`, so `geo` is not a target when the bridge is added. The demo adds `px4_math`, linked to `geo` and `mathlib` by name; it gets PX4's directory-scoped flags. The module itself did not have to change.
+- **The entry point stays in C++.** PX4 calls `ferrobridge_demo_main(argc, argv)`; it passes a number to one exported Rust function. Rust sees no raw C strings, and catches panics, because one that reaches C++ would abort the autopilot.
+- **Coverage: 91 of 146 items (62%), `geo` 28 of 28**, counted by `demo/px4/coverage.py`. M8 counted 92 as bound; only 85 of them (58%) could be called in a program that links: one is declared but not defined in PX4, and six belong to a class that could not be created. Implicit default constructors brought six back.
+- **CI builds PX4 SITL on Linux** with the demo and runs it inside `px4`.
+
 ## References
 - `.claude/plans/m8-px4-measurement.md` (measurement, PX4 build notes, spike results)
 - `.claude/plans/m9-flags-as-data.plan.md` (the first amendment's implementation and its PX4 check)
 - `.claude/plans/m10-cmake-integration.plan.md` (the second amendment's implementation)
+- `.claude/plans/m11-px4-demo.plan.md` (the third amendment's implementation)
 - ADR-0004 (committed generated code), ADR-0008 (build-time generation), ADR-0009 (multi-header bridges), ADR-0011 (libraries without exceptions), ADR-0012 (versioning)

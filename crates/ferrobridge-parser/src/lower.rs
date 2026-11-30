@@ -121,6 +121,86 @@ pub(crate) fn lower<'tu>(
     }
 }
 
+/// The variables of the synthetic unit that ask the compiler about a class ([`new_probes`]).
+pub(crate) struct NewProbe {
+    /// The class's position in [`Module::items`].
+    item: usize,
+    /// Is the class default-constructible?
+    constructible: String,
+    /// Does its default constructor promise not to throw?
+    nothrow: String,
+}
+
+/// The classes that have no bindable constructor of their own, with the C++ lines that ask whether
+/// the compiler provides one. What makes a class default-constructible (members, base classes,
+/// deleted functions, access) is C++'s business; it is not worked out here.
+pub(crate) fn new_probes(module: &Module, aliases: &[InstanceAlias]) -> (Vec<NewProbe>, String) {
+    let mut probes = Vec::new();
+    let mut lines = String::new();
+    for (item, entry) in module.items.iter().enumerate() {
+        let Item::Class(class) = entry else { continue };
+        if !class.constructors.is_empty()
+            || class.is_abstract
+            || class.namespace.iter().any(|n| n == ANONYMOUS_NAMESPACE)
+        {
+            continue;
+        }
+        let spelling = match &class.instance_of {
+            Some(_) => match aliases.iter().find(|a| a.rust_name == class.name) {
+                Some(alias) => alias.alias.clone(),
+                None => continue,
+            },
+            None => class
+                .namespace
+                .iter()
+                .chain([&class.name])
+                .map(|name| format!("::{name}"))
+                .collect(),
+        };
+        let probe = NewProbe {
+            item,
+            constructible: format!("__ferrobridge_new_{item}"),
+            nothrow: format!("__ferrobridge_new_nothrow_{item}"),
+        };
+        lines.push_str(&format!(
+            "constexpr bool {} = __is_constructible({spelling});\n\
+             constexpr bool {} = __is_nothrow_constructible({spelling});\n",
+            probe.constructible, probe.nothrow
+        ));
+        probes.push(probe);
+    }
+    (probes, lines)
+}
+
+/// Adds the implicit constructors the compiler confirmed in `tu`, which contains the probes' lines.
+pub(crate) fn add_implicit_constructors(
+    module: &mut Module,
+    tu: &TranslationUnit<'_>,
+    probes: &[NewProbe],
+) {
+    let declarations = tu.cursor().children();
+    let is_true = |name: &str| {
+        declarations
+            .iter()
+            .find(|c| c.kind() == cx::CXCursor_VarDecl && c.spelling() == name)
+            .and_then(Cursor::evaluate)
+            .is_some_and(|value| matches!(value, Evaluated::Signed(1) | Evaluated::Unsigned(1)))
+    };
+    for probe in probes {
+        if !is_true(&probe.constructible) {
+            continue;
+        }
+        if let Some(Item::Class(class)) = module.items.get_mut(probe.item) {
+            class.constructors.push(Constructor {
+                params: Vec::new(),
+                noexcept: is_true(&probe.nothrow),
+                implicit: true,
+                location: class.location.clone(),
+            });
+        }
+    }
+}
+
 /// A resolved template instantiation.
 #[derive(Clone)]
 struct Instance<'tu> {
@@ -954,6 +1034,7 @@ fn class_member(
             class.constructors.push(Constructor {
                 params: params(types, member),
                 noexcept: is_noexcept(member.exception_spec()),
+                implicit: false,
                 location: location(member),
             });
         }

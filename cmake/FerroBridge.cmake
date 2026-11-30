@@ -134,7 +134,7 @@ macro(_ferrobridge_check_arguments)
         message(FATAL_ERROR "ferrobridge: ${where} multi-configuration generators (${CMAKE_GENERATOR}) are not supported; use Ninja or Unix Makefiles.")
     endif()
     if(NOT TARGET "${arg_TARGET}")
-        message(FATAL_ERROR "ferrobridge: ${where} TARGET ${arg_TARGET} is not a CMake target.")
+        message(FATAL_ERROR "ferrobridge: ${where} TARGET ${arg_TARGET} is not a CMake target here. If it is defined later in the configure step, give a small library of your own that is linked to it by name (see \"A library that is defined later\" in examples/cmake/README.md).")
     endif()
     if(NOT COMMAND corrosion_import_crate)
         message(FATAL_ERROR

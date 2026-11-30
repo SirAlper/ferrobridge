@@ -14,6 +14,9 @@
 //!
 //! [functions."crc_crc8".params]
 //! p = { slice = "len" }   # p, an array of len elements
+//!
+//! [functions."geo::Filter::response"]
+//! skip = true             # not bound (e.g. declared but never defined)
 //! ```
 
 use std::collections::BTreeMap;
@@ -129,6 +132,8 @@ pub struct FunctionAnnotation {
     pub returns: Option<Located<ReturnAnnotation>>,
     /// Parameter name → annotation. Unnamed parameters are referred to as `arg0`, `arg1`...
     pub params: BTreeMap<String, Located<ParamAnnotation>>,
+    /// `skip = true`, by line: the function is left out on purpose. Not a promise about C++.
+    pub skip: Option<usize>,
 }
 
 /// An entry of the `[templates]` section: `Vector3f = "Vector3<float>"`.
@@ -200,6 +205,7 @@ struct RawFunction {
     returns: Option<Spanned<ReturnAnnotation>>,
     #[serde(default)]
     params: BTreeMap<Spanned<String>, Spanned<ParamAnnotation>>,
+    skip: Option<Spanned<bool>>,
 }
 
 impl Annotations {
@@ -231,17 +237,34 @@ impl Annotations {
                 });
             }
             let returns = function.returns.map(|r| located(text, r));
-            let params = function
+            let params: BTreeMap<_, _> = function
                 .params
                 .into_iter()
                 .map(|(param, annotation)| (param.into_inner(), located(text, annotation)))
                 .collect();
+            let skip = function
+                .skip
+                .filter(|skip| *skip.get_ref())
+                .map(|skip| line_of(text, skip.span().start));
+            if let Some(line) = skip {
+                if returns.is_some() || !params.is_empty() {
+                    return Err(ConfigError::Invalid {
+                        source_name: source_name.to_owned(),
+                        line,
+                        message: format!(
+                            "`skip = true` leaves `{name}` out; it cannot be combined with \
+                             `returns` or `params`"
+                        ),
+                    });
+                }
+            }
             functions.insert(
                 name,
                 FunctionAnnotation {
                     line,
                     returns,
                     params,
+                    skip,
                 },
             );
         }
@@ -510,6 +533,26 @@ arg1 = "borrowed"
         let (line, message) = invalid_line("[library]\nexception = false\n");
         assert_eq!(line, 2);
         assert!(message.contains("exception"), "{message}");
+    }
+
+    #[test]
+    fn skip_is_read_with_its_line() {
+        let annotations = parse("[functions.\"f\"]\nskip = true\n").unwrap();
+        assert_eq!(annotations.functions["f"].skip, Some(2));
+        let annotations = parse("[functions.\"f\"]\nskip = false\nreturns = \"owned\"\n").unwrap();
+        assert_eq!(annotations.functions["f"].skip, None);
+    }
+
+    #[test]
+    fn skip_cannot_be_combined_with_promises() {
+        for rest in ["returns = \"owned\"", "params.p = \"borrowed\""] {
+            let (line, message) =
+                invalid_line(&format!("[functions.\"f\"]\n{rest}\nskip = true\n"));
+            assert_eq!(line, 3, "{rest}");
+            assert!(message.contains("skip"), "{message}");
+        }
+        let (line, _) = invalid_line("[functions.\"f\"]\nskip = \"yes\"\n");
+        assert_eq!(line, 2);
     }
 
     #[test]
