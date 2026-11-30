@@ -6,7 +6,7 @@
 - Milestone 11 on `main` (`d9c7145`): ambiguous reference returns, `skip = true`, implicit constructors
 - Measurements and reproductions in throwaway code outside the repo (2026-11-30), described below
 **Complexity**: Large (a soundness rule across parser, IR and analysis; no code generation change; no new runtime code)
-**Status**: Implemented (2026-11-30); Linux is checked by CI on the PR
+**Status**: Complete (2026-11-30). All 10 CI jobs pass on PR #6, Linux with libclang 16 and 18 included
 **Branch**: `claude/priceless-torvalds-9a7e6b`, from `main` (`d9c7145`, M11 merged). PRD milestone 12 (decision 9); the release is now 13
 
 ## Summary
@@ -199,7 +199,7 @@ python3 demo/px4/coverage.py --min 88
 - [x] 18 of the 20 cases are not bound without an annotation; the 2 global ones are bound, tested as known limits and in the README
 - [x] Each of the 18 can be bound with a listed promise, and `suggest` prints the line
 - [x] No item lost and no new line in the existing fixtures, `AP_Math`, PX4 and `examples/cmake`; `coverage.py` still reports 91 of 146
-- [ ] The class test gives the same result with libclang 16, 18 and current (16 and 23 checked on macOS; 18 and libstdc++ need the Linux CI)
+- [x] The class test gives the same result with libclang 16, 18 and current
 - [x] The committed files of the existing e2e fixtures are unchanged
 - [x] All new `unsafe` is in `clang.rs`, with `// SAFETY:`
 - [x] ADR-0014 amendment, ADR-0006, README, CHANGELOG, `CLAUDE.md` and notes updated
@@ -213,7 +213,7 @@ python3 demo/px4/coverage.py --min 88
 
 **Burden, with the real generator:** the bridges of `AP_Math` (515 functions) and PX4 (96) are byte for byte the same as those of `main`, and so are the committed files of the 12 existing e2e fixtures. Stress libraries: FTGL 0, spdlog 8, yaml-cpp 13, tinyxml2 26, z3++ 394 functions, exactly the measured numbers. `suggest` also prints class lines for functions that wait for a pointer annotation, so it shows more of them than the table (e.g. tinyxml2 12).
 
-**Checked locally** (macOS, Homebrew LLVM 23): workspace tests, the 5 CMake tests, the 14 `AP_Math` tests, `coverage.py` (91 of 146, `geo` 28 of 28), PX4 `v1.18.0` built and `check.sh` passed (17 checks), `cargo doc`, Rust 1.85, `cargo deny`. libclang 16: all class tests except the one that includes the real standard library (macOS's libc++ cannot be read by libclang 16, a known limit). No measurable change of the generation time (`AP_Math` about 0.6 s). **Not checked: Linux** (libstdc++, libclang 16 and 18); that is CI's part.
+**Checked locally** (macOS, Homebrew LLVM 23): workspace tests, the 5 CMake tests, the 14 `AP_Math` tests, `coverage.py` (91 of 146, `geo` 28 of 28), PX4 `v1.18.0` built and `check.sh` passed (17 checks), `cargo doc`, Rust 1.85, `cargo deny`. libclang 16: all class tests except the one that includes the real standard library (macOS's libc++ cannot be read by libclang 16, a known limit). No measurable change of the generation time (`AP_Math` about 0.6 s). Linux (libstdc++, libclang 16 and 18) was checked by CI: green at the first run.
 
 **Deviations:**
 1. `AddressStorage` has two states, not three: "unknown" is "possible" with a place that says so, because both are treated the same.
