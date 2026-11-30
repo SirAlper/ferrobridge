@@ -8,7 +8,7 @@
 - `cmake/FerroBridge.cmake`, `examples/cmake/` (M10)
 - A throwaway spike in the session scratchpad (2026-11-30), described below; nothing from it is in the repo
 **Complexity**: Large (a soundness fix, two small generator features, a demo against an external code base, a heavy CI job)
-**Status**: Approved 2026-11-30; implemented and checked locally on macOS. Open: the CI job `px4` (Linux)
+**Status**: Complete (2026-11-30). All 10 CI jobs pass on PR #5; the `px4 demo` job (PX4 `v1.18.0`, Linux, g++, libclang 18) takes about 4 minutes
 **Branch**: `m11/px4-demo`, from `main` (`f3ad2ac`, M10 merged)
 
 ## Summary
@@ -155,12 +155,12 @@ python3 demo/px4/coverage.py
 
 ## Acceptance
 - [x] A method returning a reference while taking one is not bound without `returns = "borrowed"`
-- [ ] `demo/px4` builds with PX4's own command on macOS and in CI on Linux; `ferrobridge_demo check` passes inside `px4`
+- [x] `demo/px4` builds with PX4's own command on macOS and in CI on Linux; `ferrobridge_demo check` passes inside `px4`
 - [x] ≥ 60% of the 146 items callable (≥ 88), `geo` 28 of 28, measured by the script in the repo
 - [x] 0 flags repeated by hand; no PX4 code in the repo; the PX4 checkout stays unmodified
 - [x] Hand-written `unsafe` in the demo: one `#[unsafe(no_mangle)]`
 - [x] Existing tests, the CMake sample and the `AP_Math` demo pass
-- [ ] ADR amendments, READMEs, CHANGELOG, PRD and notes updated
+- [x] ADR amendments, READMEs, CHANGELOG, PRD and notes updated
 
 ## Implementation notes (2026-11-30)
 **Numbers:** `coverage.py` reproduces M8's denominator exactly (28 + 118) and reports 91 of 146 (62%), `geo` 28 of 28. `ferrobridge.toml`: 23 annotation entries (21 promises, 1 `skip`, 1 `exceptions`) and 8 template instantiations. 0 repeated flags. Hand-written `unsafe` in Rust: the `#[unsafe(no_mangle)]` attribute.
@@ -177,5 +177,7 @@ python3 demo/px4/coverage.py
 7. The notch, the derivative and the other filter checks are `f32` results with tolerances chosen by hand.
 
 **Findings that are not fixed here:**
-- **A `const T&` parameter that C++ keeps** (`Keeper(const double& x) : r(x) {}`) is bound as `Keeper::new(x: &f64)` with no lifetime; safe Rust can let `x` go. It is older than M11 and now documented (README limits, ADR-0006 amendment). It needs a decision of its own before v0.2.
+- **A `const T&` parameter that C++ keeps** (`Keeper(const double& x) : r(x) {}`) is bound as `Keeper::new(x: &f64)` with no lifetime; safe Rust can let `x` go. It is older than M11 and now documented (README limits, ADR-0006 amendment). It needs a decision of its own before v0.2 (drafted as ADR-0014 in a separate session, not part of this milestone).
 - The generated `ffi` module has no `#[allow(clippy::too_many_arguments)]` (the safe layer has), so `clippy -D warnings` fails for functions with more than 7 parameters; the demo allows it on the bridge module.
+
+**CI:** PX4 built, linked with GNU ld and passed `check.sh` on Linux at the first run. `coverage.py` counted no classes with libclang 18's Python bindings (they return `None` for a null cursor, newer ones an object); fixed in `63248e1`. The cold PX4 build is fast enough to run on every push.
