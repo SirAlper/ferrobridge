@@ -7,7 +7,7 @@
 - `.claude/plans/m8-px4-measurement.md` (the throwaway CMake spike, shapes A and B)
 - `.claude/plans/m9-flags-as-data.plan.md` (`--flags-file`, `--depfile`, `--cxx-glue`)
 **Complexity**: Large (a new CMake module, a new top-level sample project, a new CI job; the risky part is linking, not Rust code)
-**Status**: Approved 2026-11-30; implemented and checked locally on macOS. Open: the CI job (Linux, CMake 3.22, GNU ld)
+**Status**: Complete (2026-11-30). All 9 CI jobs pass on PR #4 (Linux: CMake 3.22.6, Makefiles, GNU ld; macOS: CMake 4.5.1, Ninja)
 **Branch**: `m10/cmake-integration`, from `main` after M8 and M9 were merged (PR #3)
 
 ## Summary
@@ -232,13 +232,13 @@ ARDUPILOT_DIR=~/ardupilot cargo test --manifest-path demo/ap_math/Cargo.toml   #
 | The CMake test is slow or flaky in CI (FetchContent, cold Cargo cache) | Medium | One job, `rust-cache` for the sample's target directory, Corrosion pinned to `v0.5.2` |
 
 ## Acceptance
-- [ ] The sample builds and runs on Linux (CMake 3.22, Makefiles) and macOS (Ninja) in CI
+- [x] The sample builds and runs on Linux (CMake 3.22, Makefiles) and macOS (Ninja) in CI
 - [x] The sample needs ≤ 10 counted CMake lines and repeats no `-I`/`-D` by hand
 - [x] It regenerates on a header change, an indirect header change, a generated header change, a define change and a `ferrobridge.toml` change; a no-op rebuild does not regenerate
 - [x] A C++ exception reaches Rust as `Err`; the calls into C++ need no `unsafe`
 - [x] The cxx skew case (no lockfile) is tested and its result is recorded
 - [x] Existing tests, the `AP_Math` demo and the Cargo flow pass unchanged
-- [x] ADR-0013 amendment, README, CHANGELOG and notes updated (PRD row → complete after CI)
+- [x] ADR-0013 amendment, README, CHANGELOG and notes updated
 
 ## Implementation notes (2026-11-30)
 **Checked locally** (macOS, CMake 4.5.1, Ninja and Unix Makefiles, Apple clang, Homebrew LLVM): the five CMake tests, 241 workspace tests with all features, 14 `AP_Math` demo tests, clippy in both modes, `cargo doc --all-features`, Rust 1.85, `cargo deny`, `cargo package`. By hand: paths with spaces (both generators), an `IMPORTED` static library as `TARGET`, the error for multi-configuration generators, and the link line without CMake's de-duplication (`libsample_rust.a libgeometry_bridge.a libsample_rust.a libgeometry_bridge.a`, what GNU ld needs).
