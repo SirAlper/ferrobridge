@@ -27,7 +27,7 @@
 //! passed to the libclang that reads the header.
 //!
 //! In `generate` mode, flags can also come from the C++ build system instead of being copied:
-//! [`Build::compile_commands`] (an entry of a `compile_commands.json`) and [`Build::flags_file`]
+//! `Build::compile_commands` (an entry of a `compile_commands.json`) and `Build::flags_file`
 //! (one argument per line). Their defines, include paths and language flags go to both libclang
 //! and the C++ compiler; warnings, optimization and code generation flags are dropped (ADR-0013).
 //!
@@ -71,7 +71,7 @@ pub enum Error {
         /// The operating system's error message.
         message: String,
     },
-    /// A flag source ([`Build::flags_file`], [`Build::compile_commands`]) could not be read.
+    /// A flag source (`Build::flags_file`, `Build::compile_commands`) could not be read.
     #[error("ferrobridge: {0}")]
     Flags(String),
     /// The header could not be read, the annotations are invalid, or code could not be generated.
