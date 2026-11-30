@@ -100,7 +100,7 @@ Quaternion = "QuaternionT<float>"
 
 ## Known limits
 
-- **Function templates are not bound:** `wrap_180<T>`, `is_zero<T>`, `constrain_value<T>` (v0.2).
+- **Function templates are not bound:** `wrap_180<T>`, `is_zero<T>`, `constrain_value<T>`.
 - **`operator[]` is not bound.** In ArduPilot `[]` does no bounds checks (`MATH_CHECK_INDEXES` is off). `v[5]` from safe Rust would be undefined behavior. Use the fields (`v.x`).
 - **Overloads get type suffixes:** `from_euler_f32_f32_f32`, `to_euler_mut_f32_mut_f32_mut_f32` (ADR-0005). The rule is clear, but it produces long names.
 - **ferrobridge cannot know the preconditions of C++ functions.** If a C++ function has undefined behavior when its precondition is broken, a call to it from safe Rust has it too. This is a limit of every binding tool. What ferrobridge can do: turn pointers and lengths into slices and catch overflows, turn null returns into `Err`, and not bind an unchecked `[]`.

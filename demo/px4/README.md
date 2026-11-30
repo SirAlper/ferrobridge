@@ -65,7 +65,7 @@ Not bound: 36 function templates (`math::constrain`, `math::max`, …), 12 membe
 
 ## Limits
 
-- **SITL only.** NuttX targets are outside v0.2.
+- **SITL only.** NuttX targets are not supported.
 - **One Rust crate per `px4`.** Each Rust `staticlib` contains the Rust standard library; put several modules into one crate.
 - **`matrix` is not bound.** `Vector2f`/`Vector3f` can be passed around, but their elements are in base classes that ferrobridge does not map yet, so use the overloads with `float&` outputs.
 - **uORB** is not part of the demo.

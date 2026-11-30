@@ -30,8 +30,9 @@ const ANONYMOUS_NAMESPACE: &str = "(anonymous)";
 
 const REASON_UNION: &str = "Unions are not supported yet.";
 const REASON_ANONYMOUS: &str = "Unnamed classes and enums cannot be named from Rust.";
-const REASON_NESTED: &str = "Nested types (a class/enum defined inside a class) are a v0.2 goal.";
-const REASON_TEMPLATE: &str = "Templates are outside the MVP scope (a v0.2 goal).";
+const REASON_NESTED: &str =
+    "Nested types (a class/enum defined inside a class) are not supported yet.";
+const REASON_TEMPLATE: &str = "Templates of this kind are not supported yet.";
 const REASON_CLASS_TEMPLATE: &str = "Class template: cannot be bound without being instantiated with a concrete type; \
      instantiate it with `[templates]` in `ferrobridge.toml` (e.g. `Vector3f = \"Vector3<float>\"`).";
 const REASON_SPECIALIZATION: &str = "Explicit specialization of a class template: not bound; only \
@@ -61,9 +62,9 @@ const REASON_INDEX_OPERATOR: &str = "`operator[]` is not bound: in C++ an index 
      bounds checks; an out-of-bounds index from safe Rust would be undefined behavior. \
      Use the fields (`v.x`) of value types.";
 const REASON_FREE_OPERATOR: &str = "Free (non-member) operator functions are not bound yet.";
-const REASON_CONVERSION: &str = "Conversion operators are a v0.2 goal.";
+const REASON_CONVERSION: &str = "Conversion operators are not supported yet.";
 const REASON_INHERITANCE: &str =
-    "Inheritance is a v0.2 goal: the base class's methods are not bound through this class.";
+    "Inheritance is not supported yet: the base class's methods are not bound through this class.";
 const REASON_INTERNAL: &str = "The definition of the internal-linkage (`static`) function is not visible in the header; \
      it cannot be called from outside the header.";
 const REASON_ANONYMOUS_FUNCTION: &str =

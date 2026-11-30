@@ -5,10 +5,10 @@ All seven published crates share one version and are released together (ADR-0012
 ## 1. Prepare
 
 1. Choose the version. On `0.x`: a change to generated code or to the runtime's public API is a minor release (`0.1` → `0.2`); fixes that change neither are a patch release.
-2. Set the version in the root `Cargo.toml`: `[workspace.package] version` **and** every exact pin in `[workspace.dependencies]` (`version = "=0.1.0"`).
+2. Set the version in the root `Cargo.toml`: `[workspace.package] version` **and** every exact pin in `[workspace.dependencies]` (`version = "=0.2.0"`).
 3. Regenerate the committed e2e files (the generated header names the version; command in `crates/ferrobridge-e2e/README.md`) and update the codegen snapshots; review the diff by hand.
 4. Move the `[Unreleased]` entries in `CHANGELOG.md` under the new version with today's date; update the comparison links at the bottom.
-5. Update the version in the README snippets if the minor version changed (`ferrobridge = "0.x"`).
+5. Update the version in the README snippets if the minor version changed (`ferrobridge = "0.x"`; the root, `ferrobridge` and `ferrobridge-build` READMEs) and the tag in the root README's CMake snippet (`GIT_TAG vX.Y.Z`). Search the code and the READMEs for messages that promise something for this version.
 
 ## 2. Check
 
@@ -37,8 +37,8 @@ The crates.io account needs a verified email address. crates.io limits how many 
 cargo login                                  # once per machine; the token stays on your machine
 cargo publish --workspace --dry-run
 cargo publish --workspace                    # publishes in dependency order
-git tag -a v0.1.0 -m "ferrobridge 0.1.0"
-git push origin v0.1.0
+git tag -a v0.2.0 -m "ferrobridge 0.2.0"
+git push origin v0.2.0
 ```
 
 Create a GitHub release from the tag with the CHANGELOG section as its text.
