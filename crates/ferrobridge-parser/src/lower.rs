@@ -367,9 +367,33 @@ impl<'tu> Lowering<'tu> {
     fn visit_children(&mut self, parent: Cursor<'tu>) {
         for child in parent.children() {
             if self.types.contains(child) {
-                self.visit(child);
+                self.visit_in_its_scope(child);
             }
         }
+    }
+
+    /// Visits a declaration with the namespace it belongs to, which is not always the one it is
+    /// written in: `class n::Later { ... };` is `n::Later`, and a member of a class that is defined
+    /// outside it (`class Outer::Inner { ... };`, `int Outer::get() const { ... }`) belongs to the
+    /// class, where its declaration was already seen.
+    fn visit_in_its_scope(&mut self, cursor: Cursor<'tu>) {
+        let scope = cursor.semantic_parent();
+        if scope.is_null() || scope.same_as(&cursor.lexical_parent()) {
+            return self.visit(cursor);
+        }
+        let Some(path) = namespace_path(scope) else {
+            if !self.types.contains(scope) {
+                // The class is not in the bridge, so nothing else reports it.
+                self.unsupported(cursor, "nested_type", REASON_NESTED);
+            }
+            return;
+        };
+        if cursor.kind() == cx::CXCursor_FunctionDecl && self.types.contains(cursor.canonical()) {
+            return; // The declaration inside the namespace was already seen.
+        }
+        let written_in = std::mem::replace(&mut self.namespace, path);
+        self.visit(cursor);
+        self.namespace = written_in;
     }
 
     fn visit(&mut self, cursor: Cursor<'tu>) {
@@ -1351,6 +1375,33 @@ fn is_linkage_spec(cursor: Cursor<'_>) -> bool {
         ),
         _ => false,
     }
+}
+
+/// The path of a namespace, inline namespaces included, as [`Lowering::visit`] builds it; `None`
+/// if the scope is not a namespace (a class).
+fn namespace_path(scope: Cursor<'_>) -> Option<Vec<String>> {
+    let mut path = Vec::new();
+    let mut scope = scope;
+    for _ in 0..MAX_TYPEDEF_DEPTH * 4 {
+        match scope.kind() {
+            cx::CXCursor_TranslationUnit => {
+                path.reverse();
+                return Some(path);
+            }
+            cx::CXCursor_Namespace => {
+                let name = scope.spelling();
+                path.push(if name.is_empty() {
+                    ANONYMOUS_NAMESPACE.to_owned()
+                } else {
+                    name
+                });
+            }
+            _ if is_linkage_spec(scope) => {}
+            _ => return None,
+        }
+        scope = scope.semantic_parent();
+    }
+    None
 }
 
 /// A declaration's namespace path and name. Inline namespaces are skipped. `None` if it is defined

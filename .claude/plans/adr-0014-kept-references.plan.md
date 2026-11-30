@@ -205,6 +205,7 @@ python3 demo/px4/coverage.py --min 88
 - [x] ADR-0014 amendment, ADR-0006, README, CHANGELOG, `CLAUDE.md` and notes updated
 
 ## Findings that are not part of this plan
+Both are fixed in the v0.2 release branch.
 - **A nested class defined out of line** (`class Outer::Arg { … };`) is bound as `::n::Arg` instead of being reported like other nested classes; the shim names a type that does not exist. Seen with re2, reproduced with one line.
 - **A Turkish word in generated files:** the assumption for `[library] exceptions = false` has the subject `exception'lar` (`crates/ferrobridge-analysis/src/lib.rs:124`, also in the committed `no_exceptions` files).
 

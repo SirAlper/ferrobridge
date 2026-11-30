@@ -219,7 +219,7 @@ fn constant_literal(constant: &ConstantPlan) -> Result<TokenStream, CodegenError
     })
 }
 
-// ---- Enum'lar ---------------------------------------------------------------------------------
+// ---- Enums ------------------------------------------------------------------------------------
 
 fn safe_enum(enumeration: &EnumPlan) -> Result<TokenStream, CodegenError> {
     let name = ident(&enumeration.type_ref.rust_name)?;

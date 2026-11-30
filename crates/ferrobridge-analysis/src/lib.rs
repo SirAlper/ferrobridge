@@ -135,7 +135,7 @@ pub fn check(
     if let Some(line) = annotations.no_exceptions {
         checker.plan.assumptions.push(Assumption {
             name: "(library)".to_owned(),
-            subject: "exception'lar".to_owned(),
+            subject: "exceptions".to_owned(),
             annotation: "exceptions = false".to_owned(),
             promise: PROMISE_NO_EXCEPTIONS.to_owned(),
             origin: checker.origin(line),
