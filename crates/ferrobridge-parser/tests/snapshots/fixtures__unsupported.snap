@@ -172,7 +172,7 @@ expression: portable(&module)
       "kind": "unsupported",
       "construct": "function_template",
       "name": "identity",
-      "reason": "Templates are outside the MVP scope (a v0.2 goal).",
+      "reason": "Templates of this kind are not supported yet.",
       "location": {
         "file": "input.h",
         "line": 16,

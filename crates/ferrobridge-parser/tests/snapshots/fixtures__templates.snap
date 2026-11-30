@@ -486,7 +486,7 @@ expression: portable(&module)
         {
           "construct": "method_template",
           "name": "geo::Vec3<float>::first_as",
-          "reason": "Templates are outside the MVP scope (a v0.2 goal).",
+          "reason": "Templates of this kind are not supported yet.",
           "location": {
             "file": "input.h",
             "line": 26,

@@ -48,7 +48,7 @@ const NOTE_NO_CONSTRUCTOR: &str = "No usable public constructor; in Rust it can 
 const REASON_ANONYMOUS_NAMESPACE: &str =
     "Types in an anonymous namespace cannot be used from outside the header.";
 const REASON_OPERATOR_KIND: &str = "This operator has no defined Rust counterpart.";
-const REASON_FIELD: &str = "Direct access to fields is a v0.2 goal; use accessor methods.";
+const REASON_FIELD: &str = "Direct access to fields is not supported yet; use accessor methods.";
 const REASON_ANONYMOUS_CONSTANT: &str =
     "Constants in an anonymous namespace have no name that can be written from Rust.";
 
@@ -868,7 +868,7 @@ impl Checker<'_> {
     }
 
     /// Warns if an annotation was applied to more than one overload: it may not be right for all of
-    /// them (e.g. one of them may keep the pointer). Annotating overloads separately is a v0.2 goal.
+    /// them (e.g. one of them may keep the pointer). Annotating overloads separately is not possible yet.
     fn warn_shared_overloads(&mut self) {
         for (key, signatures) in &self.applied_overloads {
             if signatures.len() < 2 {

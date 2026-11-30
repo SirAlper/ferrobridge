@@ -25,7 +25,7 @@ Change a header, the define in `CMakeLists.txt` or `ferrobridge.toml` and build 
 
 ## Using it in your project
 
-1. Install the command: `cargo install ferrobridge-cli --version <version>` (from v0.2 on).
+1. Install the command: `cargo install ferrobridge-cli --version <version>` (0.2.0 or later).
 2. Copy the second half of `CMakeLists.txt`, with `GIT_REPOSITORY https://github.com/SirAlper/ferrobridge.git GIT_TAG v<version>` for ferrobridge. The module stops if the command and the tag are different versions.
 3. In the Rust crate, depend on `cxx = "1.0"` and `ferrobridge` with the feature `external-bridge`, in the same version as the command, and include the bridge with `ferrobridge::include_external_bridge!("<name>")`.
 
