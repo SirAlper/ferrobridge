@@ -431,6 +431,23 @@ extern "C" fn collect_child(
     }
 }
 
+/// The callback for `clang_Type_visitFields`: adds every field to the `Vec` in `data`.
+extern "C" fn collect_field(field: cx::CXCursor, data: cx::CXClientData) -> cx::CXVisitorResult {
+    let pushed = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `data` was created in `Type::fields` from a `&mut Vec<CXCursor>` and is valid
+        // until `clang_Type_visitFields` returns. libclang calls the callback on the same thread
+        // and in order; there is no other reference at the same time.
+        let fields = unsafe { &mut *data.cast::<Vec<cx::CXCursor>>() };
+        fields.push(field);
+    }));
+    // A panic does not cross the FFI boundary: it is caught and the walk is stopped.
+    if pushed.is_ok() {
+        cx::CXVisit_Continue
+    } else {
+        cx::CXVisit_Break
+    }
+}
+
 impl<'tu> Cursor<'tu> {
     fn new(raw: cx::CXCursor) -> Self {
         Self {
@@ -786,6 +803,24 @@ impl<'tu> Type<'tu> {
         // SAFETY: `self.raw` is valid; `field` is a NUL-terminated C string. Returns a negative
         // value on error.
         u64::try_from(unsafe { cx::clang_Type_getOffsetOf(self.raw, field.as_ptr()) }).ok()
+    }
+
+    /// The non-static data members of a class itself (not of its bases), with concrete types if it
+    /// is a template instantiation; empty if it is not a class or not complete.
+    pub(crate) fn fields(&self) -> Vec<Cursor<'tu>> {
+        let mut fields: Vec<cx::CXCursor> = Vec::new();
+        // SAFETY: `self.raw` is valid. `collect_field` writes only to `fields`, and `fields` lives
+        // until this call ends.
+        unsafe {
+            cx::clang_Type_visitFields(self.raw, collect_field, (&raw mut fields).cast());
+        }
+        fields.into_iter().map(Cursor::new).collect()
+    }
+
+    /// The element type of an array; an invalid type if it is not an array.
+    pub(crate) fn array_element(&self) -> Type<'tu> {
+        // SAFETY: `self.raw` is valid.
+        Type::new(unsafe { cx::clang_getArrayElementType(self.raw) })
     }
 
     /// Are the two types the same?

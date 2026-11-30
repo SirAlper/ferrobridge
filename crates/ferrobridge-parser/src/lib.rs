@@ -14,6 +14,7 @@
 mod clang;
 pub mod flags;
 mod lower;
+mod storage;
 
 use std::ffi::CString;
 use std::fmt;
@@ -240,6 +241,8 @@ pub fn parse_headers_with_inclusions<P: AsRef<Path>>(
     }
     let mut unit = synthetic_unit(&paths)?;
     let aliases = instantiation_lines(&mut unit, &options.instantiate)?;
+    unit.contents
+        .push_str(&format!("using {} = void*;\n", lower::POINTER_ALIAS));
     let header_names = paths
         .iter()
         .map(|p| to_c_string(p))

@@ -55,3 +55,8 @@ pub mod no_exceptions;
 /// `tests/fixtures/implicit_constructors`: classes whose default constructor is not declared.
 #[path = "generated/implicit_constructors/bridge.rs"]
 pub mod implicit_constructors;
+
+/// `tests/fixtures/keeps_nothing`: classes that can hold an address, with the promise that they keep no
+/// reference they are given.
+#[path = "generated/keeps_nothing/bridge.rs"]
+pub mod keeps_nothing;

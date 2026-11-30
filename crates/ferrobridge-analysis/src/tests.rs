@@ -1,8 +1,8 @@
 //! Table tests for the bindability rules and naming.
 
 use ferrobridge_ir::{
-    Class, Constructor, Destructor, Enum, EnumVariant, Function, Item, Method, Module, Param,
-    QualType, SourceLocation, Type, Unsupported,
+    AddressStorage, Class, Constructor, Destructor, Enum, EnumVariant, Function, Item, Method,
+    Module, Param, QualType, SourceLocation, Type, Unsupported,
 };
 
 use super::*;
@@ -119,6 +119,8 @@ fn class(name: &str, constructors: Vec<Constructor>, methods: Vec<Method>) -> It
         fields: Vec::new(),
         layout: None,
         user_copy_or_move: false,
+        storage: AddressStorage::None,
+        may_be_subclass: false,
         instance_of: None,
         location: loc(),
     })
@@ -1045,7 +1047,7 @@ fn return_suggestions_offer_only_meaningful_options() {
             .iter()
             .map(|s| match &s.target {
                 SuggestionTarget::Return { options } => options.clone(),
-                SuggestionTarget::Param { .. } => panic!("no parameter suggestion was expected"),
+                _ => panic!("no parameter suggestion was expected"),
             })
             .collect::<Vec<_>>()
     };
@@ -1276,7 +1278,8 @@ fn uncomment_first_choices(draft: &str) -> String {
             if key.is_empty() || key.contains(' ') {
                 return line.to_owned();
             }
-            let is_assignment = value.contains(" = \"") || value.contains(" = {");
+            let is_assignment =
+                value.contains(" = \"") || value.contains(" = {") || value.ends_with(" = false");
             if !is_assignment || !seen.insert((table.clone(), key.to_owned())) {
                 return line.to_owned();
             }
@@ -1938,3 +1941,5 @@ fn a_library_without_exceptions_returns_plain_values() {
     // Without the promise, everything is `Result`.
     assert!(check(&module(items())).functions[0].fallible);
 }
+
+mod keeps;

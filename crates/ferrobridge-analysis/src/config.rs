@@ -136,6 +136,16 @@ pub struct FunctionAnnotation {
     pub skip: Option<usize>,
 }
 
+/// Annotations for a class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassAnnotation {
+    /// The line where the table's header (the key) is written.
+    pub line: usize,
+    /// `keeps_references = false`, by line: the promise that its objects keep no reference they are
+    /// given.
+    pub keeps_no_references: Option<usize>,
+}
+
 /// An entry of the `[templates]` section: `Vector3f = "Vector3<float>"`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateEntry {
@@ -156,6 +166,8 @@ pub struct Annotations {
     pub functions: BTreeMap<String, FunctionAnnotation>,
     /// Class templates to instantiate, in file order.
     pub templates: Vec<TemplateEntry>,
+    /// `[classes]`: full C++ name (or the Rust name of a template instantiation) → annotations.
+    pub classes: BTreeMap<String, ClassAnnotation>,
     /// `[library] exceptions = false`: the promise "this library does not throw exceptions" and its line.
     pub no_exceptions: Option<usize>,
 }
@@ -190,7 +202,15 @@ struct RawFile {
     functions: BTreeMap<Spanned<String>, RawFunction>,
     #[serde(default)]
     templates: BTreeMap<Spanned<String>, Spanned<String>>,
+    #[serde(default)]
+    classes: BTreeMap<Spanned<String>, RawClass>,
     library: Option<RawLibrary>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawClass {
+    keeps_references: Option<Spanned<bool>>,
 }
 
 #[derive(Deserialize)]
@@ -304,6 +324,32 @@ impl Annotations {
             });
         }
         templates.sort_by_key(|t| t.line);
+        let mut classes = BTreeMap::new();
+        for (name, class) in raw.classes {
+            let line = line_of(text, name.span().start);
+            let name = name.into_inner();
+            let keeps_no_references = match class.keeps_references {
+                Some(keeps) if *keeps.get_ref() => {
+                    return Err(ConfigError::Invalid {
+                        source_name: source_name.to_owned(),
+                        line: line_of(text, keeps.span().start),
+                        message: format!(
+                            "`keeps_references = true` says nothing about `{name}` (it is what is \
+                             assumed anyway); remove it, or use `false` as a promise"
+                        ),
+                    });
+                }
+                Some(keeps) => Some(line_of(text, keeps.span().start)),
+                None => None,
+            };
+            classes.insert(
+                name,
+                ClassAnnotation {
+                    line,
+                    keeps_no_references,
+                },
+            );
+        }
         let no_exceptions = raw
             .library
             .and_then(|library| library.exceptions)
@@ -313,13 +359,17 @@ impl Annotations {
             source_name: source_name.to_owned(),
             functions,
             templates,
+            classes,
             no_exceptions,
         })
     }
 
     /// Are there no annotations at all?
     pub fn is_empty(&self) -> bool {
-        self.functions.is_empty() && self.templates.is_empty() && self.no_exceptions.is_none()
+        self.functions.is_empty()
+            && self.templates.is_empty()
+            && self.classes.is_empty()
+            && self.no_exceptions.is_none()
     }
 
     /// The instantiations to give to the parser: (Rust name, C++ spelling).
@@ -581,5 +631,32 @@ arg1 = "borrowed"
             error.to_string().starts_with("ferrobridge.toml:2: "),
             "{error}"
         );
+    }
+
+    #[test]
+    fn reads_class_promises_with_lines() {
+        let annotations =
+            parse("[classes.\"geo::Buffer\"]\nkeeps_references = false\n\n[classes.Vec]\n\nkeeps_references = false\n")
+                .unwrap();
+        assert!(!annotations.is_empty());
+        let classes: Vec<_> = annotations
+            .classes
+            .iter()
+            .map(|(name, class)| (name.as_str(), class.line, class.keeps_no_references))
+            .collect();
+        assert_eq!(classes, [("Vec", 4, Some(6)), ("geo::Buffer", 1, Some(2))]);
+        // A draft whose value is still a comment.
+        let empty = parse("[classes.\"geo::Buffer\"]\n# keeps_references = false\n").unwrap();
+        assert_eq!(empty.classes["geo::Buffer"].keeps_no_references, None);
+    }
+
+    #[test]
+    fn class_promises_that_say_nothing_are_errors() {
+        let (line, message) = invalid_line("[classes.\"geo::Buffer\"]\nkeeps_references = true\n");
+        assert_eq!(line, 2);
+        assert!(message.contains("says nothing"), "{message}");
+        let (line, message) = invalid_line("[classes.\"geo::Buffer\"]\nkeeps = false\n");
+        assert_eq!(line, 2);
+        assert!(message.contains("unknown field"), "{message}");
     }
 }

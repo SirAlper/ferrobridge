@@ -227,7 +227,7 @@ Needs CMake 3.22, Corrosion 0.5, Ninja or Unix Makefiles, and the `ferrobridge` 
 
 ### Ownership annotations (`ferrobridge.toml`)
 
-A C++ header does not say who owns a pointer or how long it lives; ferrobridge **does not guess**. Items with raw pointers (`T*`), non-const primitive references (`double& out`) and methods that return a reference while taking one (C++ may return the parameter itself) are not bound until you annotate them. A draft for the places waiting for annotations:
+A C++ header does not say who owns a pointer or how long it lives; ferrobridge **does not guess**. Items with raw pointers (`T*`), non-const primitive references (`double& out`), methods that return a reference while taking one (C++ may return the parameter itself) and references that C++ has a place to keep (below) are not bound until you annotate them. A draft for the places waiting for annotations:
 
 ```bash
 ferrobridge suggest include/vehicle.h > ferrobridge.toml
@@ -259,6 +259,14 @@ p = { slice = "len" }
 [functions."geo::Filter::update"]
 returns = "borrowed"
 
+# `Buffer` has a pointer field, but keeps no reference it is given (it copies).
+[classes."geo::Buffer"]
+keeps_references = false
+
+# The returned `Cursor` can hold an address, but does not refer to the track after the call.
+[functions."geo::Track::cursor".params]
+this = "borrowed"
+
 # Left out on purpose, e.g. declared but defined nowhere (it would not link).
 [functions."geo::Filter::response"]
 skip = true
@@ -284,7 +292,15 @@ ferrobridge generate include/vehicle.h --out-dir src/ffi --config ferrobridge.to
 | `double& m()` (method) | `returns = "borrowed"` | `&mut f64` |
 | `f(const T* p)` / `f(T* p)` | `p = "borrowed"` | `&T` / `Pin<&mut T>` (`&mut f64` for primitives) |
 | `f(double& out)` | `out = "borrowed"` | `&mut f64` |
+| `f(const T& x)` / `f(T& x)`, where C++ has a place to keep `x` | `x = "borrowed"`, or `keeps_references = false` for the class that is the place | as without a place: `&T` / `Pin<&mut T>` |
+| `X m() const`, where `X` can hold the address of the object | `this = "borrowed"`, or `keeps_references = false` for `X` | `X` |
 | `f(const uint8_t* p, uint8_t len)` / `f(float* p, size_t n)` | `p = { slice = "len" }` | `f(p: &[u8])` / `f(p: &mut [f32])`; the length leaves the Rust signature. If the slice does not fit the C++ length type, `Err` (no silent truncation) |
+
+#### References that C++ may keep
+
+`explicit Keeper(const double& x) : r(x) {}` keeps a reference longer than the call; from safe Rust that would be a use after free. A reference is therefore bound without an annotation only if C++ has **no place** to keep it: not in the object that is called or constructed, not in an object the function returns, not in another parameter. A class is a place if it, one of its bases or one of its members contains a reference, a pointer, a view (`std::string_view`...) or something that cannot be seen (a pointer to a forward-declared class, an unknown `std` type, a `shared_ptr`), or if an object of it may be of a subclass (it has virtual functions, is not `final`, and some function hands it out by pointer, reference or `unique_ptr`). `const` makes no difference. Classes of numbers, strings and containers are no place, so most math and data APIs need no line at all.
+
+If the class keeps nothing it is given, one line answers for all its functions: `[classes."ns::X"] keeps_references = false` means that, after a call returns, no object of the class (or of a subclass) refers to something it was given by reference, or to something inside it; memory it owns and global data are fine. For a single function use `x = "borrowed"` (`this = "borrowed"` for the object itself). `ferrobridge suggest` prints both. If C++ really keeps the reference, leave the item unbound. Decision: ADR-0014.
 
 An empty Rust slice reaches C++ as a non-null pointer (that must not be read) with length `0`; if C++ also checks `p == nullptr`, it may behave differently.
 
@@ -318,7 +334,7 @@ ferrobridge parse include/mylib.h --std c++20 -- -I include -DMYLIB_EXPORT=
 - **Platform-dependent integers** (`long`, and `size_t` where it would reach the Rust signature) are not bound; use fixed-width types (`int64_t`, `uint32_t`).
 - **`operator[]` is not bound:** C++ does no bounds checks, so it would be undefined behavior from safe Rust.
 - **ferrobridge cannot know the preconditions of C++ functions.** If a C++ function has undefined behavior when its precondition is broken, a call to it from safe Rust has it too. ferrobridge turns what it can into checks (slices, null returns, enum values, UTF-8), and lists every promise from `ferrobridge.toml` at the top of the generated files.
-- **A `const T&` parameter (and a non-const reference to a class) is assumed to be used only during the call.** If C++ keeps it (e.g. a constructor that stores the reference), leave that item out with `skip = true`; safe Rust cannot see that the referenced value must live longer.
+- **A reference that C++ keeps in global state is not seen** (a global, `static` or thread-local variable, a detached thread, a registry outside the bridged classes), nor is an address stored as an integer, in a byte buffer or behind a cast: no type shows them. Such an item is bound, and safe Rust can let the value go too early; leave it out with `skip = true`. Other places to keep a reference are asked about ([above](#references-that-c-may-keep)).
 - Every item that is not bound is printed with its reason; nothing is skipped silently.
 
 ## Workspace

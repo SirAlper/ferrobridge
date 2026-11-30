@@ -1,9 +1,9 @@
 ---
 source: crates/ferrobridge-parser/tests/fixtures.rs
-expression: module
+expression: portable(&module)
 ---
 {
-  "format_version": 5,
+  "format_version": 6,
   "items": [
     {
       "kind": "function",

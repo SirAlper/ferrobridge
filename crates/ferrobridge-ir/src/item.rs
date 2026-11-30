@@ -68,11 +68,48 @@ pub struct Class {
     /// (except `= default` ones)? Such a class may not be trivially copyable.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub user_copy_or_move: bool,
+    /// Can an object of the class keep the address of something else (ADR-0014)?
+    #[serde(default)]
+    pub storage: AddressStorage,
+    /// Can an object reached through a pointer or a reference be of a subclass that overrides virtual
+    /// functions: is the class polymorphic and not `final`? Read more precisely than
+    /// `is_polymorphic` (through the bases of a template too); `true` if it is not known.
+    #[serde(default = "unknown_counts")]
+    pub may_be_subclass: bool,
     /// If this is a template instantiation (`[templates]`), which one; `name` is then the Rust name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance_of: Option<TemplateInstance>,
     /// Where the definition is in the source.
     pub location: SourceLocation,
+}
+
+fn unknown_counts() -> bool {
+    true
+}
+
+/// Can an object keep an address: does it, one of its bases or one of its by-value members contain a
+/// reference, a data pointer, a view, or something whose content cannot be seen?
+///
+/// A reference that C++ is given can outlive the call only in such a place (or in global state).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AddressStorage {
+    /// It cannot: only numbers, enums, and classes that cannot either.
+    None,
+    /// It can, or it is not known.
+    Possible {
+        /// Where, for the user (e.g. "the field `impl`").
+        place: String,
+    },
+}
+
+impl Default for AddressStorage {
+    /// Not recorded: the most restrictive answer.
+    fn default() -> Self {
+        Self::Possible {
+            place: "its members are not known".to_owned(),
+        }
+    }
 }
 
 /// A non-static data member of a class.

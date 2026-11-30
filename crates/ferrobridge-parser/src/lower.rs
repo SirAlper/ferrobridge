@@ -23,6 +23,7 @@ use ferrobridge_ir::{
 };
 
 use crate::clang::{self, Cursor, Evaluated, File, TranslationUnit};
+use crate::storage;
 
 /// The IR name of an anonymous namespace.
 const ANONYMOUS_NAMESPACE: &str = "(anonymous)";
@@ -87,6 +88,9 @@ const MAX_INITIALIZER_DEPTH: usize = 64;
 /// beyond counts as not certain (rejected conservatively).
 const MAX_INITIALIZER_NODES: usize = 100_000;
 
+/// The alias for a pointer type in the synthetic unit: it tells the target's pointer alignment.
+pub(crate) const POINTER_ALIAS: &str = "__ferrobridge_pointer";
+
 /// The counterpart of a `[templates]` entry in the synthetic unit.
 pub(crate) struct InstanceAlias {
     /// The Rust name (e.g. `Vector3f`).
@@ -106,6 +110,7 @@ pub(crate) fn lower<'tu>(
         types: Types {
             targets,
             instances: Vec::new(),
+            pointer_align: pointer_align(tu),
             env: None,
         },
         namespace: Vec::new(),
@@ -119,6 +124,15 @@ pub(crate) fn lower<'tu>(
         items: lowering.items,
         ..Module::new()
     }
+}
+
+/// The alignment of a pointer on the target, from [`POINTER_ALIAS`] in the synthetic unit.
+fn pointer_align(tu: &TranslationUnit<'_>) -> Option<u64> {
+    tu.cursor()
+        .children()
+        .iter()
+        .find(|c| c.kind() == cx::CXCursor_TypeAliasDecl && c.spelling() == POINTER_ALIAS)
+        .and_then(|c| c.typedef_underlying().align_of())
 }
 
 /// The variables of the synthetic unit that ask the compiler about a class ([`new_probes`]).
@@ -232,6 +246,8 @@ pub(crate) struct Types<'tu> {
     targets: Vec<File<'tu>>,
     /// The requested template instantiations (`[templates]`).
     instances: Vec<Instance<'tu>>,
+    /// The alignment of a pointer on the target; `None` if it is not known.
+    pointer_align: Option<u64>,
     /// If a template pattern is being lowered, the instantiation to substitute for the parameters.
     env: Option<Env>,
 }
@@ -682,6 +698,7 @@ fn build_class<'tu>(
     instance_of: Option<TemplateInstance>,
 ) -> Class {
     let lifetime = record_lifetime(source.members, 0);
+    let concrete = source.layout.canonical();
     let layout = match (source.layout.size_of(), source.layout.align_of()) {
         (Some(size_bytes), Some(align_bytes)) => Some(Layout {
             size_bytes,
@@ -701,6 +718,8 @@ fn build_class<'tu>(
         fields: Vec::new(),
         layout,
         user_copy_or_move: false,
+        storage: storage::of_class(concrete, types.pointer_align),
+        may_be_subclass: storage::may_be_subclass(concrete),
         instance_of,
         location: location(source.members),
     };
@@ -786,7 +805,7 @@ fn substitute(types: &Types<'_>, env: &Env, ty: clang::Type<'_>) -> Option<QualT
 }
 
 /// The definition of a declaration; forward declarations (`template <typename T> class Vec2;`) have no body.
-fn definition_of(cursor: Cursor<'_>) -> Cursor<'_> {
+pub(crate) fn definition_of(cursor: Cursor<'_>) -> Cursor<'_> {
     let definition = cursor.definition();
     if definition.is_null() {
         cursor
@@ -1336,7 +1355,7 @@ fn is_linkage_spec(cursor: Cursor<'_>) -> bool {
 
 /// A declaration's namespace path and name. Inline namespaces are skipped. `None` if it is defined
 /// inside a class or function, or if it is unnamed.
-fn scope_path(declaration: Cursor<'_>) -> Option<(Vec<String>, String)> {
+pub(crate) fn scope_path(declaration: Cursor<'_>) -> Option<(Vec<String>, String)> {
     let name = declaration.spelling();
     if name.is_empty() || declaration.is_anonymous() {
         return None;

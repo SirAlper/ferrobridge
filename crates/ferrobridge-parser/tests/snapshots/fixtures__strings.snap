@@ -3,7 +3,7 @@ source: crates/ferrobridge-parser/tests/fixtures.rs
 expression: portable(&module)
 ---
 {
-  "format_version": 5,
+  "format_version": 6,
   "items": [
     {
       "kind": "function",
@@ -308,6 +308,10 @@ expression: portable(&module)
         }
       ],
       "layout": "(platform-dependent)",
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
       "location": {
         "file": "input.h",
         "line": 17,
