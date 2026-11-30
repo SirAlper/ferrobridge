@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 
+use ferrobridge_ir::{Item, Type};
 use ferrobridge_parser::{ParseOptions, ParserError, parse_header, parse_headers};
 
 fn fixture(name: &str) -> PathBuf {
@@ -102,6 +103,75 @@ fn implicit_constructors() {
     let noexcept = |name: &str| found.iter().find(|(n, _)| n == name).unwrap().1;
     assert!(noexcept("Mean"));
     assert!(noexcept("LastF64"));
+}
+
+#[test]
+fn definitions_outside_their_class_or_namespace_belong_to_it() {
+    let module = parse_header(&fixture("out_of_line"), &ParseOptions::default()).unwrap();
+    let mut items: Vec<String> = module
+        .items
+        .iter()
+        .map(|item| match item {
+            Item::Class(c) => format!("class {}::{}", c.namespace.join("::"), c.name),
+            Item::Enum(e) => format!("enum {}::{}", e.namespace.join("::"), e.name),
+            Item::Function(f) => format!("function {}::{}", f.namespace.join("::"), f.name),
+            Item::Constant(c) => format!("constant {}", c.name),
+            Item::Unsupported(u) => format!("unsupported {}", u.name),
+        })
+        .collect();
+    items.sort_unstable();
+    assert_eq!(
+        items,
+        [
+            "class ool::Later",
+            "class ool::Outer",
+            "enum ool::Level",
+            "function ool::make_later",
+            "function ool::twice",
+        ]
+    );
+    // The members are reported once, where they are declared; the private one is no API.
+    let outer = module
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Class(class) if class.name == "Outer" => Some(class),
+            _ => None,
+        })
+        .unwrap();
+    let mut members: Vec<&str> = outer
+        .unsupported_members
+        .iter()
+        .map(|u| u.name.as_str())
+        .collect();
+    members.sort_unstable();
+    assert_eq!(
+        members,
+        [
+            "ool::Outer::Arg",
+            "ool::Outer::Either",
+            "ool::Outer::New",
+            "ool::Outer::Old",
+            "ool::Outer::Plain",
+            "ool::Outer::Templated",
+            "ool::Outer::as",
+            "ool::Outer::count",
+        ]
+    );
+    assert_eq!(outer.methods.len(), 1);
+    // Types name the class, not a nested or global one.
+    let make = module
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Function(f) if f.name == "make_later" => Some(f),
+            _ => None,
+        })
+        .unwrap();
+    assert!(matches!(
+        &make.return_type.ty,
+        Type::Record { name, namespace, declared_in: None } if name == "Later" && namespace == &["ool"]
+    ));
 }
 
 #[test]

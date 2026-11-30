@@ -623,6 +623,19 @@ impl<'tu> Cursor<'tu> {
         Cursor::new(unsafe { cx::clang_getCursorSemanticParent(self.raw) })
     }
 
+    /// Where the declaration is written; different from the semantic parent for a definition outside
+    /// its class or namespace (`class Outer::Inner { ... };`).
+    pub(crate) fn lexical_parent(&self) -> Cursor<'tu> {
+        // SAFETY: `self.raw` is valid; returns a null cursor if there is no parent.
+        Cursor::new(unsafe { cx::clang_getCursorLexicalParent(self.raw) })
+    }
+
+    /// The first declaration of the same entity.
+    pub(crate) fn canonical(&self) -> Cursor<'tu> {
+        // SAFETY: `self.raw` is valid; returns the cursor itself if there is no other declaration.
+        Cursor::new(unsafe { cx::clang_getCanonicalCursor(self.raw) })
+    }
+
     /// Is this a definition (not just a forward declaration)?
     pub(crate) fn is_definition(&self) -> bool {
         // SAFETY: `self.raw` is valid.

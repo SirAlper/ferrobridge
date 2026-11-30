@@ -8,7 +8,7 @@ expression: files.shim_cc
 // Assumptions based on annotations (2). These are promises in `ferrobridge.toml`; if one
 // is wrong, the generated code can cause undefined behavior:
 //   - calc::total parameter `bytes` `{ slice = "len" }` (ferrobridge.toml:6): the pointer points to an array of `len` elements; the array is used only during the call and not kept; when the length is 0 the pointer is not read (Rust gives a non-null pointer for an empty slice)
-//   - (library) exception'lar `exceptions = false` (ferrobridge.toml:3): no function of the library throws exceptions; functions return values directly instead of `Result`. If the promise is broken, the program ends with `std::terminate` (not undefined behavior). ferrobridge's own checks (slice length, null return) stay `Result`
+//   - (library) exceptions `exceptions = false` (ferrobridge.toml:3): no function of the library throws exceptions; functions return values directly instead of `Result`. If the promise is broken, the program ends with `std::terminate` (not undefined behavior). ferrobridge's own checks (slice length, null return) stay `Result`
 
 #include "no_exceptions/shim.h"
 
