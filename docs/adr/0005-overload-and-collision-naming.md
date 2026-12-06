@@ -48,3 +48,8 @@ Rust names are assigned by the following rules, in order; the C++ name is always
 
 ### Risks
 - **Name drift breaks user code.** Mitigation: the safe API layer in M4 and name overrides in `ferrobridge.toml` will give users stable names.
+
+## Amendment (2026-12-06, ADR-0015)
+- **Function template instantiations** (`[function_templates]`) are overloads like any other, with one addition to rule 3. If every function in an overload set is an instantiation of one and the same template, the suffix comes from the template arguments, spelled as Rust types (`constrain_f32`, `constrain_f64`; `lerp_Vector3f`). A single instantiation keeps the plain name (`constrain`).
+- If the set also holds another template of that name or an ordinary overload, rule 3 applies unchanged to all of them. For example, `math::min` has a two- and a three-parameter template, so `min<float>` gives `min_f32_f32` and `min_f32_f32_f32`.
+- The C++ name stays in `#[cxx_name]` of the shim, and the documentation of the safe function names the instantiation (`C++: math::constrain<float>`).

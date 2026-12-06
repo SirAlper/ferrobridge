@@ -1,0 +1,128 @@
+# Plan: Function templates (Milestone 14)
+
+**Source**: `docs/adr/0015-function-template-instantiation.md` (accepted 2026-12-06) and the ADR-0005 amendment of the same date
+**Inputs**:
+- `docs/adr/0009-multi-header-bridges-and-template-instantiation.md` (the substitution engine for class templates)
+- `.claude/plans/m8-px4-measurement.md` (36 of the 55 unbound `mathlib` items are function templates)
+- An inventory of PX4 `v1.18.0` and ArduPilot `AP_Math`, and probes with `ferrobridge parse` on `main` (`d7f9345`), 2026-12-06
+**Complexity**: Large (parser, IR, analysis and code generation; one TOML section; no runtime change)
+**Status**: Approved (2026-12-06). Implemented in six tasks under the Antigravity trial: the tasks are written by Claude, implemented by Antigravity, audited by Claude
+**Start**: `main` at `d7f9345`
+
+## Summary
+The user names a function template and its concrete types in `ferrobridge.toml`:
+```toml
+[function_templates]
+"math::constrain" = ["float", "double"]
+```
+In Rust these become `constrain_f32(v, lo, hi)` and `constrain_f64(...)`, without `unsafe` and without copied flags.
+
+**Measurable goal:**
+- PX4 `geo` + `mathlib`: at least 111 of 146 items reachable (91 today), up to 124 if the `Utilities` functions bind with `matrix::Dcm<float>`.
+- `AP_Math`: `wrap_180`, `constrain_value` and `safe_sqrt` bound for `float` and `double`, linked against the library's own explicit instantiations, and tested.
+
+## What the inventory showed
+PX4 `mathlib` (`v1.18.0`):
+
+| Group | Items | In M14 |
+|---|---|---|
+| `Limits.hpp`: `min` ×2, `max` ×2, `constrain`, `isInRange`, `radians`, `degrees` | 8 | bound |
+| `Functions.hpp`: `signNoZero`, `sq`, `expo`, `superexpo`, `deadzone`, `expo_deadzone`, `interpolate`, `sqrt_linear`, `lerp`, `negate`, `countSetBits`, `countTrailingZeros` | 12 | bound |
+| `SearchMin.hpp`: `abs_t` | 1 | bound |
+| `Utilities.hpp`: 12 functions (`getEulerYaw`, `updateYawInRotMat`, …) | 12 | depends on instantiating `matrix::Dcm<float>` and `matrix::Quaternion<float>`; measured in T06 |
+| `interpolateN`, `interpolateNXY` (`size_t N`, array references) | 2 | out of scope (non-type parameter) |
+| `goldensection` (a function pointer parameter) | 1 | out of scope |
+
+`AP_Math` declares `wrap_180<T>`, `constrain_value<T>`, `safe_sqrt<T>`, `is_zero<T>` and others in `AP_Math.h` and defines them in `AP_Math.cpp` with explicit instantiations (38 lines). This is the case where the header has only a declaration. `is_equal` (an `enable_if` return type), the variadic `sq`/`norm` and `MIN`/`MAX` (`auto … -> decltype`) stay unbound, with a reason.
+
+**Found on the way:** an explicit specialization of a function template is bound today as an ordinary function. In PX4, `template <> constexpr int16_t negate<int16_t>(int16_t)` becomes `negate(i16)` in Rust. The function called is the right one, but the name hides that only one type exists, and once instantiations are bound the same C++ function would get two Rust functions. Explicit instantiation declarations (`extern template int f<int>(int);`) appear as `UnexposedDecl` ("not recognized"), named after the namespace; that is left for later.
+
+## Decisions
+1. **TOML.**
+   - A new section `[function_templates]`.
+   - The key is the template's full C++ name, as in `[functions]`: no leading `::`, no `<…>`.
+   - The value is a non-empty list. Each element is one instantiation's template arguments in C++ syntax, separated by commas (`"float"`, `"float, int"`).
+   - It is not part of `[templates]`: there, the key is a Rust type name and the value a class type. One key covers overloaded templates (`min/2`, `min/3`), and a list keeps `float` and `double` on one line.
+2. **Matching.**
+   - Every namespace-scope function template with that name in the bridge's headers is instantiated with every argument list.
+   - The following become `Unsupported` with a reason, never skipped silently:
+     - a template whose parameter count does not match;
+     - a template with a non-type, template-template or pack parameter.
+   - A key that matches no function template becomes `Unsupported` with a reason (`construct: "function_template_instance"`), like a `[templates]` entry that is not a class template.
+3. **Resolving the arguments.**
+   - The synthetic unit declares `template <typename...> struct __ferrobridge_args {};` once, and `using __ferrobridge_fn_<i> = ::__ferrobridge_args<ARGS>;` for each instantiation. libclang splits and resolves the arguments (`template_args()`), so commas inside nested templates are no problem.
+   - A non-type argument (`3`) is a compile error, labelled with the entry: `` `[function_templates]` "math::constrain" = "float": … ``.
+   - The same character checks as for `[templates]` keep anything but types out of the unit.
+4. **Substitution.**
+   - The M6 engine (`type-parameter-0-N`) is generalized: `Env` carries the argument list, and the class instantiation being lowered if there is one.
+   - Dependent class references (`const matrix::Vector3<T>&`) are tied to `[templates]` instantiations as before.
+   - Every other dependent type becomes an unsupported type, so the function is not bound: `typename T::type`, `enable_if`, `auto`/`decltype` returns.
+5. **IR.**
+   - `Function` gets `instance_of: Option<FunctionInstance>`: the template's name, the arguments as IR types, and their C++ spelling (clang's canonical spelling, e.g. `float`, `matrix::Vector3<float>`).
+   - `name`, `namespace` and `location` are the template's.
+   - `IR_FORMAT_VERSION` 6 → 7. In every parser snapshot only that line changes.
+6. **Explicit specializations** are not bound as functions of their own. Calling the instantiation reaches them by C++ rules.
+7. **Exceptions.**
+   - An instantiation may always throw: it returns `Result`, and its shim is inside `try/catch`.
+   - The one exception is `[library] exceptions = false`.
+   - Why: the pattern's `noexcept` may be dependent, and an explicit specialization, maybe in another header, may have a different exception specification. Specializations are not searched for.
+8. **Calls.** An instantiation is always called through a shim that selects exactly the lowered signature:
+   ```cpp
+   return static_cast<float (*)(float, float, float)>(&::math::constrain<float>)(val, min_val, max_val);
+   ```
+   - A plain `math::min<float>(a, b)` goes through overload resolution over every `min` template and may reach another template than the lowered pattern. The cast picks the specialization of exactly that type or does not compile.
+   - A `const T` return is kept in the cast type.
+9. **Naming (ADR-0005 amendment).**
+   - If every function in an overload set is an instantiation of one and the same template, the suffix comes from the template arguments (`constrain_f32`, `constrain_f64`); a single instantiation has no suffix (`constrain`).
+   - Otherwise ADR-0005 rule 3 applies unchanged (`min_f32_f32`, `min_f32_f32_f32`).
+   - The Rust documentation says `C++: math::constrain<float>`.
+10. **Annotations.** `[functions."math::constrain"]` applies to every instantiation, as to overloads. No new key form.
+
+## Out of scope
+- Function templates that are members of a class or class template.
+- Non-type, pack and template-template parameters.
+- Argument deduction and default template arguments: the user writes every parameter.
+- Explicit instantiation declarations (`UnexposedDecl`, see above).
+- `ferrobridge suggest` printing `[function_templates]` lines.
+
+## Tasks
+| Task | Subject | Files | Depends on | Size |
+|---|---|---|---|---|
+| T01 | Read and check `[function_templates]` | `analysis/src/config.rs` | — | small |
+| T02 | Explicit specializations are not bound as functions | `parser/src/lower.rs`, a new fixture | — | small |
+| T03 | Parser instantiations (decisions 2–5), IR v7 | `parser`, `ir` | T02, this ADR | large |
+| T04 | Analysis (decisions 7, 9, 10); CLI and `ferrobridge-build` wiring | `analysis`, `cli`, `build` | T01, T03 | medium |
+| T05 | Code generation: the shim cast, the safe layer, an e2e fixture | `codegen`, `e2e` | T04 | large |
+| T06 | Demos and docs: PX4 and `AP_Math` entries and tests, `coverage.py`, READMEs, CHANGELOG | `demo`, `docs` | T05 | medium |
+
+T01 and T02 start from `d7f9345` and touch different files. The task files of T03–T06 are written when the task before merges, since their start commit is known only then.
+
+## Negative cases (tests in T03/T05, and the audit)
+1. Two templates with the same name and parameter count (`f(T)`, `f(T*)`): each call reaches its own; the `T*` one is not bound without an annotation.
+2. `f(T)` and `f(const T&)` together: the cast selects each by its type.
+3. A template returning `T&`/`const T&`: ADR-0006 and ADR-0014 apply.
+4. `typename T::value_type`, an `enable_if` return, `auto`/`decltype` returns: not bound, with a reason.
+5. Non-type, pack and template-template parameters, and a count mismatch: not bound, with a reason.
+6. A `noexcept` pattern whose specialization throws: Rust gets `Err` (e2e).
+7. An injection attempt (`float>(); void evil(); x<int`): `InvalidArgument`.
+8. A non-type argument (`"3"`): a diagnostic labelled with the entry.
+9. A class type argument taken by value (`f(T)`, `T = Vec3`): the existing "class by value" rule.
+10. A member function template: still not bound.
+
+Known limits, documented (a compile or link error, not undefined behavior):
+- A template whose body does not compile for the type (the `static_assert` in `negate<int8_t>`) fails in the shim.
+- A template that is only declared and not instantiated by the library fails to link.
+
+## Success criteria
+- PX4: `coverage.py` reports at least 111/146; `check.sh` passes with new Rust calls (`constrain`, `radians`, and `negate` for `i16` reaching the specialization).
+- `AP_Math`: the functions above bound and tested against the library's explicit instantiations.
+- The generated code of the existing fixtures is unchanged; parser snapshots change only in the IR version line.
+- No new `unsafe` outside `clang.rs`. All 10 CI jobs green, libclang 16 and MSRV included.
+
+## Risks
+- **libclang versions** may show a function template's pattern differently between 16 and 23. Mitigation: the same snapshots in the libclang 16 CI job.
+- **The substitution engine grows:** the `Env` change must not break class templates. Mitigation: the `templates` snapshot and both demos stay byte for byte the same (a T03 criterion).
+- **The trial:** T03 and T05 are large. If Antigravity misses them in the first round, the task is split; the scope does not grow.
+
+## Implementation notes
+(Filled in as tasks merge.)
