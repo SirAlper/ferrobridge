@@ -18,8 +18,8 @@ use std::path::Path;
 use clang_sys as cx;
 use ferrobridge_ir::{
     Class, Constant, ConstantValue, Constructor, Destructor, Enum, EnumVariant, Field, Function,
-    Item, Layout, Method, Module, Param, QualType, SourceLocation, TemplateInstance, Type,
-    Unsupported,
+    FunctionInstance, Item, Layout, Method, Module, Param, QualType, SourceLocation,
+    TemplateInstance, Type, Unsupported,
 };
 
 use crate::clang::{self, Cursor, Evaluated, File, TranslationUnit};
@@ -33,6 +33,20 @@ const REASON_ANONYMOUS: &str = "Unnamed classes and enums cannot be named from R
 const REASON_NESTED: &str =
     "Nested types (a class/enum defined inside a class) are not supported yet.";
 const REASON_TEMPLATE: &str = "Templates of this kind are not supported yet.";
+const REASON_FUNCTION_TEMPLATE: &str = "Function template: cannot be bound without being instantiated \
+     with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. \
+     `\"math::constrain\" = [\"float\"]`).";
+const REASON_NO_FUNCTION_TEMPLATE: &str = "The `[function_templates]` entry names no namespace-scope \
+     function template in the bridge's headers (function templates that are class members are not \
+     supported).";
+const REASON_FUNCTION_ARGS: &str =
+    "The `[function_templates]` template arguments could not be resolved as types.";
+const REASON_FUNCTION_NON_TYPE_PARAM: &str = "The function template has a non-type parameter (e.g. \
+     `int N`); only type parameters can be instantiated with `[function_templates]`.";
+const REASON_FUNCTION_TEMPLATE_PARAM: &str = "The function template has a template template \
+     parameter; only type parameters can be instantiated with `[function_templates]`.";
+const REASON_FUNCTION_PACK: &str = "The function template has a parameter pack (`typename... Ts`); \
+     only single type parameters can be instantiated with `[function_templates]`.";
 const REASON_CLASS_TEMPLATE: &str = "Class template: cannot be bound without being instantiated with a concrete type; \
      instantiate it with `[templates]` in `ferrobridge.toml` (e.g. `Vector3f = \"Vector3<float>\"`).";
 const REASON_SPECIALIZATION: &str = "Explicit specialization of a class template: not bound; only \
@@ -103,12 +117,26 @@ pub(crate) struct InstanceAlias {
     pub(crate) alias: String,
 }
 
+/// The class template in the synthetic unit whose arguments are a `[function_templates]` entry's.
+pub(crate) const ARGS_TEMPLATE: &str = "__ferrobridge_args";
+
+/// The counterpart of a `[function_templates]` instantiation in the synthetic unit.
+pub(crate) struct FunctionAlias {
+    /// The template's full C++ name (e.g. `math::constrain`).
+    pub(crate) name: String,
+    /// The template arguments as written (e.g. `float, int`).
+    pub(crate) args: String,
+    /// The `using` alias in the synthetic unit (e.g. `__ferrobridge_fn_0`).
+    pub(crate) alias: String,
+}
+
 /// Turns the declarations in the `targets` files of the translation unit, and the requested
 /// template instantiations, into an IR module.
 pub(crate) fn lower<'tu>(
     tu: &'tu TranslationUnit<'_>,
     targets: Vec<File<'tu>>,
     aliases: &[InstanceAlias],
+    function_aliases: &[FunctionAlias],
 ) -> Module {
     let mut lowering = Lowering {
         types: Types {
@@ -120,10 +148,14 @@ pub(crate) fn lower<'tu>(
         namespace: Vec::new(),
         items: Vec::new(),
         initializers: InitializerCheck::default(),
+        function_requests: Vec::new(),
+        function_templates: Vec::new(),
     };
     lowering.resolve_instances(tu.cursor(), aliases);
+    lowering.resolve_function_requests(tu.cursor(), function_aliases);
     lowering.visit_children(tu.cursor());
     lowering.lower_instances();
+    lowering.report_unmatched_function_requests();
     Module {
         items: lowering.items,
         ..Module::new()
@@ -238,9 +270,34 @@ struct Instance<'tu> {
 
 /// The types to substitute for the parameters while lowering a template pattern.
 #[derive(Clone)]
-struct Env {
-    /// The instantiation being lowered (its position in the `Instance` list).
-    instance: usize,
+struct Env<'tu> {
+    /// The concrete arguments for the parameters (`type-parameter-0-<index>`), in order.
+    args: Vec<clang::Type<'tu>>,
+    /// The class template instantiation being lowered (its position in the `Instance` list);
+    /// `None` for a function template.
+    class: Option<usize>,
+}
+
+/// A `[function_templates]` instantiation, resolved in the synthetic unit.
+#[derive(Clone)]
+struct FunctionRequest<'tu> {
+    /// The template's full C++ name (e.g. `math::constrain`).
+    name: String,
+    /// The template arguments as written.
+    written: String,
+    /// The concrete (canonical) arguments, in order.
+    args: Vec<clang::Type<'tu>>,
+    /// The alias in the synthetic unit.
+    alias: Cursor<'tu>,
+    /// Was a template of this name found in the bridge's headers?
+    found: bool,
+}
+
+impl FunctionRequest<'_> {
+    /// The instantiation as the user wrote it (`math::constrain<float>`).
+    fn display(&self) -> String {
+        format!("{}<{}>", self.name, self.written)
+    }
 }
 
 /// The context of type lowering.
@@ -252,8 +309,8 @@ pub(crate) struct Types<'tu> {
     instances: Vec<Instance<'tu>>,
     /// The alignment of a pointer on the target; `None` if it is not known.
     pointer_align: Option<u64>,
-    /// If a template pattern is being lowered, the instantiation to substitute for the parameters.
-    env: Option<Env>,
+    /// If a template pattern is being lowered, the arguments to substitute for the parameters.
+    env: Option<Env<'tu>>,
 }
 
 impl<'tu> Types<'tu> {
@@ -313,6 +370,11 @@ struct Lowering<'tu> {
     namespace: Vec<String>,
     items: Vec<Item>,
     initializers: InitializerCheck<'tu>,
+    /// The requested function template instantiations (`[function_templates]`).
+    function_requests: Vec<FunctionRequest<'tu>>,
+    /// The function templates already seen (their first declarations): a template declared and
+    /// then defined is visited twice.
+    function_templates: Vec<Cursor<'tu>>,
 }
 
 impl<'tu> Lowering<'tu> {
@@ -347,7 +409,10 @@ impl<'tu> Lowering<'tu> {
         for index in 0..self.types.instances.len() {
             let instance = self.types.instances[index].clone();
             let mut types = self.types.clone();
-            types.env = Some(Env { instance: index });
+            types.env = Some(Env {
+                args: instance.args.clone(),
+                class: Some(index),
+            });
             let spelling = instance.ty.spelling();
             let class = build_class(
                 &types,
@@ -366,6 +431,185 @@ impl<'tu> Lowering<'tu> {
             );
             self.items.push(Item::Class(class));
         }
+    }
+
+    /// Finds the `[function_templates]` aliases in the synthetic unit and resolves their arguments.
+    fn resolve_function_requests(&mut self, root: Cursor<'tu>, aliases: &[FunctionAlias]) {
+        if aliases.is_empty() {
+            return;
+        }
+        let declarations = root.children();
+        for alias in aliases {
+            let Some(decl) = declarations
+                .iter()
+                .find(|c| c.kind() == cx::CXCursor_TypeAliasDecl && c.spelling() == alias.alias)
+            else {
+                continue;
+            };
+            let args: Vec<clang::Type<'tu>> = decl
+                .typedef_underlying()
+                .canonical()
+                .template_args()
+                .iter()
+                .map(clang::Type::canonical)
+                .collect();
+            let request = FunctionRequest {
+                name: alias.name.clone(),
+                written: alias.args.clone(),
+                args,
+                alias: *decl,
+                found: false,
+            };
+            if request.args.is_empty()
+                || request.args.iter().any(|a| a.kind() == cx::CXType_Invalid)
+            {
+                self.items.push(Item::Unsupported(unsupported(
+                    *decl,
+                    "function_template_instance",
+                    request.display(),
+                    REASON_FUNCTION_ARGS,
+                )));
+                continue;
+            }
+            self.function_requests.push(request);
+        }
+    }
+
+    /// The requests that named no function template of the bridge's headers.
+    fn report_unmatched_function_requests(&mut self) {
+        for request in &self.function_requests {
+            if !request.found {
+                self.items.push(Item::Unsupported(unsupported(
+                    request.alias,
+                    "function_template_instance",
+                    request.display(),
+                    REASON_NO_FUNCTION_TEMPLATE,
+                )));
+            }
+        }
+    }
+
+    /// A namespace-scope function template: the requested instantiations of it, or the template
+    /// itself as not bound.
+    fn function_template(&mut self, cursor: Cursor<'tu>) {
+        let first = cursor.canonical();
+        if self
+            .function_templates
+            .iter()
+            .any(|seen| seen.same_as(&first))
+        {
+            return;
+        }
+        self.function_templates.push(first);
+        let name = self.qualified(&cursor.spelling());
+        let requests: Vec<usize> = (0..self.function_requests.len())
+            .filter(|&i| self.function_requests[i].name == name)
+            .collect();
+        if requests.is_empty() {
+            return self.unsupported(cursor, "function_template", REASON_FUNCTION_TEMPLATE);
+        }
+        for index in requests {
+            self.function_requests[index].found = true;
+            let request = self.function_requests[index].clone();
+            self.function_instance(cursor, &request);
+        }
+    }
+
+    /// Lowers one instantiation of a function template from its pattern, with the parameters
+    /// substituted. The pattern is the definition if there is one (for the parameter names).
+    fn function_instance(&mut self, template: Cursor<'tu>, request: &FunctionRequest<'tu>) {
+        let not_bound = |reason: &str| {
+            Item::Unsupported(unsupported(
+                template,
+                "function_template_instance",
+                request.display(),
+                reason,
+            ))
+        };
+        let pattern = definition_of(template);
+        let children = pattern.children();
+        let mut param_count = 0;
+        for param in &children {
+            let reason = match param.kind() {
+                cx::CXCursor_TemplateTypeParameter
+                    if param.leading_tokens(2).get(1).is_some_and(|t| t == "...") =>
+                {
+                    REASON_FUNCTION_PACK
+                }
+                cx::CXCursor_TemplateTypeParameter => {
+                    param_count += 1;
+                    continue;
+                }
+                cx::CXCursor_NonTypeTemplateParameter => REASON_FUNCTION_NON_TYPE_PARAM,
+                cx::CXCursor_TemplateTemplateParameter => REASON_FUNCTION_TEMPLATE_PARAM,
+                _ => continue,
+            };
+            return self.items.push(not_bound(reason));
+        }
+        if param_count != request.args.len() {
+            let given = request.args.len();
+            return self.items.push(not_bound(&format!(
+                "`[function_templates]` gives {given} template argument{}, but the template has \
+                 {param_count} template parameter{}; write every parameter (default arguments are \
+                 not used).",
+                if given == 1 { "" } else { "s" },
+                if param_count == 1 { "" } else { "s" },
+            )));
+        }
+        // The same limits as for ordinary functions (`function`).
+        if template.spelling().starts_with("operator") {
+            return self.items.push(not_bound(REASON_FREE_OPERATOR));
+        }
+        if self.namespace.iter().any(|ns| ns == ANONYMOUS_NAMESPACE) {
+            return self.items.push(not_bound(REASON_ANONYMOUS_FUNCTION));
+        }
+        if template.linkage() == cx::CXLinkage_Internal && !pattern.is_definition() {
+            return self.items.push(not_bound(REASON_INTERNAL));
+        }
+        if pattern.ty().is_variadic() {
+            return self.items.push(not_bound(REASON_VARIADIC));
+        }
+        let mut types = self.types.clone();
+        types.env = Some(Env {
+            args: request.args.clone(),
+            class: None,
+        });
+        let params = children
+            .iter()
+            .filter(|c| c.kind() == cx::CXCursor_ParmDecl)
+            .map(|arg| {
+                let name = arg.spelling();
+                Param {
+                    name: (!name.is_empty()).then_some(name),
+                    ty: lower_type(&types, arg.ty()),
+                }
+            })
+            .collect();
+        let return_type = lower_type(&types, pattern.result_type());
+        let spelling = request
+            .args
+            .iter()
+            .map(clang::Type::spelling)
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.items.push(Item::Function(Function {
+            name: template.spelling(),
+            namespace: self.namespace.clone(),
+            params,
+            return_type,
+            // An explicit specialization of the template may throw where the pattern does not
+            // (ADR-0015).
+            noexcept: false,
+            instance_of: Some(FunctionInstance {
+                args: request
+                    .args
+                    .iter()
+                    .map(|arg| lower_type(&self.types, *arg))
+                    .collect(),
+                spelling,
+            }),
+            location: location(template),
+        }));
     }
 
     fn visit_children(&mut self, parent: Cursor<'tu>) {
@@ -441,9 +685,7 @@ impl<'tu> Lowering<'tu> {
             cx::CXCursor_UnionDecl if cursor.is_definition() => {
                 self.unsupported(cursor, "union", REASON_UNION);
             }
-            cx::CXCursor_FunctionTemplate => {
-                self.unsupported(cursor, "function_template", REASON_TEMPLATE);
-            }
+            cx::CXCursor_FunctionTemplate => self.function_template(cursor),
             // `lower_instances` lowers the requested instantiations; the template itself is not bound.
             // A forward declaration (`template <typename T> class Vec2;`): nothing to bind.
             cx::CXCursor_ClassTemplate if !cursor.is_definition() => {}
@@ -505,6 +747,7 @@ impl<'tu> Lowering<'tu> {
             params: params(&self.types, cursor),
             return_type: lower_type(&self.types, cursor.result_type()),
             noexcept: is_noexcept(cursor.exception_spec()),
+            instance_of: None,
             location: location(cursor),
         }));
     }
@@ -816,15 +1059,14 @@ fn resolve_instance<'tu>(
 
 /// In a template pattern, turns a type depending on a parameter into the instantiation's
 /// concrete type. `None` if it is not dependent (it is lowered the normal way).
-fn substitute(types: &Types<'_>, env: &Env, ty: clang::Type<'_>) -> Option<QualType> {
+fn substitute(types: &Types<'_>, env: &Env<'_>, ty: clang::Type<'_>) -> Option<QualType> {
     let canonical = ty.canonical();
     if canonical.kind() != cx::CXType_Unexposed {
         return None;
     }
-    let instance = &types.instances[env.instance];
     let is_const = ty.is_const();
     let lowered = match template_param(&canonical) {
-        Some((0, index)) => match instance.args.get(index) {
+        Some((0, index)) => match env.args.get(index) {
             Some(arg) => {
                 let mut plain = types.clone();
                 plain.env = None;
@@ -833,7 +1075,7 @@ fn substitute(types: &Types<'_>, env: &Env, ty: clang::Type<'_>) -> Option<QualT
             None => unsupported_type(ty, REASON_DEPENDENT),
         },
         Some(_) => unsupported_type(ty, REASON_MEMBER_TEMPLATE_PARAM),
-        None => dependent_record(types, instance, ty),
+        None => dependent_record(types, env, ty),
     };
     Some(QualType {
         is_const,
@@ -862,7 +1104,8 @@ fn template_param(canonical: &clang::Type<'_>) -> Option<(u32, usize)> {
 
 /// A dependent template reference in the pattern such as `Vector3<T>`, `const Vector2<T>&`: that class
 /// if, with the arguments substituted, it matches a requested instantiation; otherwise unsupported with a reason.
-fn dependent_record(types: &Types<'_>, current: &Instance<'_>, ty: clang::Type<'_>) -> Type {
+fn dependent_record(types: &Types<'_>, env: &Env<'_>, ty: clang::Type<'_>) -> Type {
+    let current = env.class.and_then(|index| types.instances.get(index));
     let declaration = {
         let named = ty.declaration();
         if named.is_null() {
@@ -874,19 +1117,21 @@ fn dependent_record(types: &Types<'_>, current: &Instance<'_>, ty: clang::Type<'
     let args = ty.template_args();
     // The class itself, written by name only (`Vector3`) inside the class: libclang gives the
     // declaration as the template's pattern class; the same name and the same location as the template.
-    let is_current = declaration.same_as(&current.template)
-        || declaration.same_as(&current.declaration)
-        || (matches!(
-            declaration.kind(),
-            cx::CXCursor_ClassDecl | cx::CXCursor_StructDecl
-        ) && declaration.spelling() == current.template.spelling()
-            && declaration.location() == current.template.location());
-    if args.is_empty() && is_current {
-        return Type::Record {
-            name: current.rust_name.clone(),
-            namespace: current.namespace.clone(),
-            declared_in: None,
-        };
+    if let Some(current) = current {
+        let is_current = declaration.same_as(&current.template)
+            || declaration.same_as(&current.declaration)
+            || (matches!(
+                declaration.kind(),
+                cx::CXCursor_ClassDecl | cx::CXCursor_StructDecl
+            ) && declaration.spelling() == current.template.spelling()
+                && declaration.location() == current.template.location());
+        if args.is_empty() && is_current {
+            return Type::Record {
+                name: current.rust_name.clone(),
+                namespace: current.namespace.clone(),
+                declared_in: None,
+            };
+        }
     }
     let declaration = definition_of(declaration);
     if declaration.kind() != cx::CXCursor_ClassTemplate || args.is_empty() {
@@ -896,7 +1141,7 @@ fn dependent_record(types: &Types<'_>, current: &Instance<'_>, ty: clang::Type<'
     for arg in args {
         let canonical = arg.canonical();
         match template_param(&canonical) {
-            Some((0, index)) => match current.args.get(index) {
+            Some((0, index)) => match env.args.get(index) {
                 Some(found) => concrete.push(*found),
                 None => return unsupported_type(ty, REASON_DEPENDENT),
             },

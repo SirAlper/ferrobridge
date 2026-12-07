@@ -31,10 +31,25 @@ pub struct Function {
     pub params: Vec<Param>,
     /// The return type.
     pub return_type: QualType,
-    /// Does the function guarantee not to throw (`noexcept`, `throw()`)?
+    /// Does the function guarantee not to throw (`noexcept`, `throw()`)? Always `false` for a
+    /// function template instantiation: an explicit specialization may throw where the pattern does not.
     pub noexcept: bool,
+    /// If this is a function template instantiation (`[function_templates]`), which one; `name`,
+    /// `namespace` and `location` are then the template's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_of: Option<FunctionInstance>,
     /// Where the declaration is in the source.
     pub location: SourceLocation,
+}
+
+/// An instantiation of a function template.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FunctionInstance {
+    /// The template arguments, in order.
+    pub args: Vec<QualType>,
+    /// The template arguments as C++ spells them, with their namespaces, separated by `, ` (e.g.
+    /// `float`, `matrix::Vector3<float>`): the instantiation is `name<spelling>`.
+    pub spelling: String,
 }
 
 /// A class or struct definition. Only public members are taken.

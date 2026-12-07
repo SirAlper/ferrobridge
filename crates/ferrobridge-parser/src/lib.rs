@@ -37,6 +37,11 @@ pub struct ParseOptions {
     /// "Vector3<float>")`. The spelling is resolved in the global scope after the headers are included.
     /// Instantiations become `Class` in the IR (with `instance_of` set).
     pub instantiate: Vec<(String, String)>,
+    /// Function templates to instantiate: (full C++ name, template arguments), e.g.
+    /// `("math::constrain", "float")`. Every namespace-scope function template of that name in the
+    /// headers is instantiated with the arguments, which are resolved in the global scope after the
+    /// headers are included. Instantiations become `Function` in the IR (with `instance_of` set).
+    pub instantiate_functions: Vec<(String, String)>,
 }
 
 impl Default for ParseOptions {
@@ -46,6 +51,7 @@ impl Default for ParseOptions {
             extra_args: Vec::new(),
             prelude: Vec::new(),
             instantiate: Vec::new(),
+            instantiate_functions: Vec::new(),
         }
     }
 }
@@ -241,6 +247,7 @@ pub fn parse_headers_with_inclusions<P: AsRef<Path>>(
     }
     let mut unit = synthetic_unit(&paths)?;
     let aliases = instantiation_lines(&mut unit, &options.instantiate)?;
+    let function_aliases = function_instantiation_lines(&mut unit, &options.instantiate_functions)?;
     unit.contents
         .push_str(&format!("using {} = void*;\n", lower::POINTER_ALIAS));
     let header_names = paths
@@ -281,7 +288,7 @@ pub fn parse_headers_with_inclusions<P: AsRef<Path>>(
                 .ok_or(ParserError::ClangFailed(clang_sys::CXError_Failure))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut module = lower::lower(&tu, targets, &aliases);
+    let mut module = lower::lower(&tu, targets, &aliases, &function_aliases);
     let (probes, lines) = lower::new_probes(&module, &aliases);
     if !probes.is_empty() {
         // The classes are only known now, so the headers are read again with the questions after
@@ -332,7 +339,8 @@ fn user_facing(
         ..
     } = diagnostic;
     if location.file == unit_name {
-        // An error on a line generated from a `[templates]` entry: show the entry by name.
+        // An error on a line generated from a `[templates]` or `[function_templates]` entry: show
+        // the entry by name.
         if let Some((_, label)) = labels.iter().find(|(line, _)| *line == location.line) {
             return Diagnostic {
                 file: String::new(),
@@ -396,6 +404,48 @@ fn instantiation_lines(
         unit.labels.push((line + 1, label));
         aliases.push(lower::InstanceAlias {
             rust_name: rust_name.clone(),
+            alias,
+        });
+    }
+    Ok(aliases)
+}
+
+/// For every `[function_templates]` entry, adds a `using` alias of a class template that takes
+/// the template arguments, so that libclang splits and resolves them as types.
+///
+/// The arguments enter the unit as text; they are checked as in [`instantiation_lines`].
+fn function_instantiation_lines(
+    unit: &mut SyntheticUnit,
+    instantiate: &[(String, String)],
+) -> Result<Vec<lower::FunctionAlias>, ParserError> {
+    let mut aliases = Vec::with_capacity(instantiate.len());
+    if instantiate.is_empty() {
+        return Ok(aliases);
+    }
+    unit.contents.push_str(&format!(
+        "template <typename...> struct {};\n",
+        lower::ARGS_TEMPLATE
+    ));
+    for (index, (name, args)) in instantiate.iter().enumerate() {
+        if args.trim().is_empty() || args.contains([';', '{', '}', '"', '#', '\n', '\r']) {
+            return Err(ParserError::InvalidArgument(format!(
+                "`[function_templates]` {name:?} = {args:?}: must be C++ type spellings separated by \
+                 commas"
+            )));
+        }
+        let alias = format!("__ferrobridge_fn_{index}");
+        let line = u32::try_from(unit.contents.lines().count() + 1).unwrap_or(u32::MAX);
+        unit.contents.push_str(&format!(
+            "using {alias} = ::{}<{args}>;\n",
+            lower::ARGS_TEMPLATE
+        ));
+        unit.labels.push((
+            line,
+            format!("`[function_templates]` \"{name}\" = \"{args}\""),
+        ));
+        aliases.push(lower::FunctionAlias {
+            name: name.clone(),
+            args: args.clone(),
             alias,
         });
     }

@@ -1,0 +1,869 @@
+---
+source: crates/ferrobridge-parser/tests/fixtures.rs
+expression: portable(&module)
+---
+{
+  "format_version": 7,
+  "items": [
+    {
+      "kind": "function",
+      "name": "neg",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "short",
+              "builtin": "short",
+              "size_bytes": 2,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "integer",
+          "spelling": "short",
+          "builtin": "short",
+          "size_bytes": 2,
+          "signed": true,
+          "fixed_width": false
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "short",
+              "builtin": "short",
+              "size_bytes": 2,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        ],
+        "spelling": "short"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 8,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "neg",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "float",
+          "spelling": "float",
+          "size_bytes": 4
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        ],
+        "spelling": "float"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 8,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_specialization",
+      "name": "m::neg",
+      "reason": "Explicit specialization of a function template: not bound as a function of its own. Instantiate the template with `[function_templates]` in `ferrobridge.toml`; calling that instantiation uses this specialization.",
+      "location": {
+        "file": "input.h",
+        "line": 12,
+        "column": 14
+      }
+    },
+    {
+      "kind": "function",
+      "name": "plain",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "integer",
+          "spelling": "int",
+          "builtin": "int",
+          "size_bytes": 4,
+          "signed": true,
+          "fixed_width": false
+        }
+      },
+      "noexcept": false,
+      "location": {
+        "file": "input.h",
+        "line": 15,
+        "column": 12
+      }
+    },
+    {
+      "kind": "function",
+      "name": "twice",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "float",
+          "spelling": "float",
+          "size_bytes": 4
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        ],
+        "spelling": "float"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 19,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "twice",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "p",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "pointer",
+              "pointee": {
+                "const": false,
+                "type": {
+                  "kind": "float",
+                  "spelling": "float",
+                  "size_bytes": 4
+                }
+              }
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "pointer",
+          "pointee": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        ],
+        "spelling": "float"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 21,
+        "column": 4
+      }
+    },
+    {
+      "kind": "function",
+      "name": "convert",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "double",
+              "size_bytes": 8
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "integer",
+          "spelling": "int",
+          "builtin": "int",
+          "size_bytes": 4,
+          "signed": true,
+          "fixed_width": false
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          },
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "double",
+              "size_bytes": 8
+            }
+          }
+        ],
+        "spelling": "int, double"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 25,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_instance",
+      "name": "m::convert<int>",
+      "reason": "`[function_templates]` gives 1 template argument, but the template has 2 template parameters; write every parameter (default arguments are not used).",
+      "location": {
+        "file": "input.h",
+        "line": 25,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "clamp",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        },
+        {
+          "name": "lo",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "lvalue_ref",
+              "referent": {
+                "const": true,
+                "type": {
+                  "kind": "float",
+                  "spelling": "float",
+                  "size_bytes": 4
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "hi",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "lvalue_ref",
+              "referent": {
+                "const": true,
+                "type": {
+                  "kind": "float",
+                  "spelling": "float",
+                  "size_bytes": 4
+                }
+              }
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "float",
+          "spelling": "float",
+          "size_bytes": 4
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        ],
+        "spelling": "float"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 29,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "sum",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "p",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "lvalue_ref",
+              "referent": {
+                "const": true,
+                "type": {
+                  "kind": "record",
+                  "name": "PairF",
+                  "namespace": [
+                    "m"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "float",
+          "spelling": "float",
+          "size_bytes": 4
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        ],
+        "spelling": "float"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 38,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "sum",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "p",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "lvalue_ref",
+              "referent": {
+                "const": true,
+                "type": {
+                  "kind": "unsupported",
+                  "spelling": "Pair<T>",
+                  "reason": "`Pair<double>` is not instantiated; add it to `[templates]` in `ferrobridge.toml`."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "float",
+          "spelling": "double",
+          "size_bytes": 8
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "double",
+              "size_bytes": 8
+            }
+          }
+        ],
+        "spelling": "double"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 38,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "square",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "integer",
+          "spelling": "int",
+          "builtin": "int",
+          "size_bytes": 4,
+          "signed": true,
+          "fixed_width": false
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        ],
+        "spelling": "int"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 42,
+        "column": 3
+      }
+    },
+    {
+      "kind": "function",
+      "name": "first",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "c",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "lvalue_ref",
+              "referent": {
+                "const": true,
+                "type": {
+                  "kind": "float",
+                  "spelling": "float",
+                  "size_bytes": 4
+                }
+              }
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "unsupported",
+          "spelling": "typename T::value_type",
+          "reason": "This type depending on a template parameter is not supported yet."
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          }
+        ],
+        "spelling": "float"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 48,
+        "column": 24
+      }
+    },
+    {
+      "kind": "function",
+      "name": "half",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "unsupported",
+          "spelling": "decltype(v / 2)",
+          "reason": "This type depending on a template parameter is not supported yet."
+        }
+      },
+      "noexcept": false,
+      "instance_of": {
+        "args": [
+          {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        ],
+        "spelling": "int"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 50,
+        "column": 6
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_instance",
+      "name": "m::count<int>",
+      "reason": "The function template has a parameter pack (`typename... Ts`); only single type parameters can be instantiated with `[function_templates]`.",
+      "location": {
+        "file": "input.h",
+        "line": 52,
+        "column": 5
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_instance",
+      "name": "m::scale<int>",
+      "reason": "The function template has a non-type parameter (e.g. `int N`); only type parameters can be instantiated with `[function_templates]`.",
+      "location": {
+        "file": "input.h",
+        "line": 54,
+        "column": 5
+      }
+    },
+    {
+      "kind": "class",
+      "name": "Widget",
+      "namespace": [
+        "m"
+      ],
+      "is_abstract": false,
+      "is_polymorphic": false,
+      "destructor": {
+        "kind": "public",
+        "is_virtual": false
+      },
+      "constructors": [
+        {
+          "params": [],
+          "noexcept": true,
+          "implicit": true,
+          "location": {
+            "file": "input.h",
+            "line": 57,
+            "column": 8
+          }
+        }
+      ],
+      "methods": [],
+      "unsupported_members": [
+        {
+          "construct": "method_template",
+          "name": "m::Widget::get",
+          "reason": "Templates of this kind are not supported yet.",
+          "location": {
+            "file": "input.h",
+            "line": 59,
+            "column": 7
+          }
+        }
+      ],
+      "layout": {
+        "size_bytes": 1,
+        "align_bytes": 1
+      },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
+      "location": {
+        "file": "input.h",
+        "line": 57,
+        "column": 8
+      }
+    },
+    {
+      "kind": "class",
+      "name": "PairF",
+      "namespace": [
+        "m"
+      ],
+      "is_abstract": false,
+      "is_polymorphic": false,
+      "destructor": {
+        "kind": "public",
+        "is_virtual": false
+      },
+      "constructors": [
+        {
+          "params": [],
+          "noexcept": true,
+          "implicit": true,
+          "location": {
+            "file": "input.h",
+            "line": 33,
+            "column": 8
+          }
+        }
+      ],
+      "methods": [],
+      "unsupported_members": [],
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          },
+          "public": true,
+          "offset_bits": 0,
+          "location": {
+            "file": "input.h",
+            "line": 34,
+            "column": 7
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "float",
+              "spelling": "float",
+              "size_bytes": 4
+            }
+          },
+          "public": true,
+          "offset_bits": 32,
+          "location": {
+            "file": "input.h",
+            "line": 35,
+            "column": 7
+          }
+        }
+      ],
+      "layout": {
+        "size_bytes": 8,
+        "align_bytes": 4
+      },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
+      "instance_of": {
+        "template": "Pair",
+        "spelling": "m::Pair<float>"
+      },
+      "location": {
+        "file": "input.h",
+        "line": 33,
+        "column": 8
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_instance",
+      "name": "m::missing<int>",
+      "reason": "The `[function_templates]` entry names no namespace-scope function template in the bridge's headers (function templates that are class members are not supported).",
+      "location": {
+        "file": "input.h.ferrobridge.cc",
+        "line": 18,
+        "column": 7
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_instance",
+      "name": "m::Widget::get<int>",
+      "reason": "The `[function_templates]` entry names no namespace-scope function template in the bridge's headers (function templates that are class members are not supported).",
+      "location": {
+        "file": "input.h.ferrobridge.cc",
+        "line": 19,
+        "column": 7
+      }
+    }
+  ]
+}

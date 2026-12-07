@@ -88,6 +88,7 @@ fn function(ns: &[&str], name: &str, params: Vec<Param>, ret: QualType) -> Item 
         params,
         return_type: ret,
         noexcept: false,
+        instance_of: None,
         location: loc(),
     })
 }
