@@ -1,8 +1,8 @@
 //! Table tests for the bindability rules and naming.
 
 use ferrobridge_ir::{
-    AddressStorage, Class, Constructor, Destructor, Enum, EnumVariant, Function, Item, Method,
-    Module, Param, QualType, SourceLocation, Type, Unsupported,
+    AddressStorage, Class, Constructor, Destructor, Enum, EnumVariant, Function, FunctionInstance,
+    Item, Method, Module, Param, QualType, SourceLocation, Type, Unsupported,
 };
 
 use super::*;
@@ -1941,6 +1941,196 @@ fn a_library_without_exceptions_returns_plain_values() {
     );
     // Without the promise, everything is `Result`.
     assert!(check(&module(items())).functions[0].fallible);
+}
+
+// ---- Function template instantiations (ADR-0015) ----------------------------------------------
+
+/// An instantiation of the template `ns::name` declared on `line`, as the parser gives it.
+fn instance(
+    ns: &[&str],
+    name: &str,
+    line: u32,
+    args: Vec<QualType>,
+    params: Vec<Param>,
+    ret: QualType,
+) -> Item {
+    let spelling = args
+        .iter()
+        .map(|arg| match &arg.ty {
+            Type::Float { spelling, .. } | Type::Integer { spelling, .. } => spelling.clone(),
+            Type::Record {
+                name, namespace, ..
+            } => format!("{}::{name}", namespace.join("::")),
+            other => format!("{other:?}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let Item::Function(plain) = function(ns, name, params, ret) else {
+        unreachable!("`function` builds a function");
+    };
+    Item::Function(Function {
+        instance_of: Some(FunctionInstance { args, spelling }),
+        location: SourceLocation { line, ..loc() },
+        ..plain
+    })
+}
+
+fn names(plan: &BridgePlan) -> Vec<&str> {
+    plan.functions
+        .iter()
+        .map(|f| f.rust_name.as_str())
+        .collect()
+}
+
+#[test]
+fn instantiations_of_one_template_are_named_by_their_arguments() {
+    let f = || q(float_ty());
+    let d = || q(f64_ty());
+    let plan = check(&module(vec![
+        class("Point", Vec::new(), Vec::new()),
+        // Two instantiations of one template: the suffix is the template arguments.
+        instance(
+            &["m"],
+            "constrain",
+            10,
+            vec![f()],
+            vec![param("v", f()), param("lo", f())],
+            f(),
+        ),
+        instance(
+            &["m"],
+            "constrain",
+            10,
+            vec![d()],
+            vec![param("v", d()), param("lo", d())],
+            d(),
+        ),
+        // A single instantiation keeps the template's name.
+        instance(&["m"], "neg", 20, vec![f()], vec![param("v", f())], f()),
+        // Two templates of the same name: ADR-0005 rule 3 (the parameter types).
+        instance(
+            &["m"],
+            "min",
+            30,
+            vec![f()],
+            vec![param("a", f()), param("b", f())],
+            f(),
+        ),
+        instance(
+            &["m"],
+            "min",
+            31,
+            vec![f()],
+            vec![param("a", f()), param("b", f()), param("c", f())],
+            f(),
+        ),
+        // An instantiation next to an ordinary function of the same name: rule 3 as well.
+        instance(&["m"], "lerp", 40, vec![f()], vec![param("t", f())], f()),
+        function(&["m"], "lerp", vec![param("t", d())], d()),
+        // A class argument is named by its Rust name; no parameter is needed for a suffix.
+        instance(
+            &["m"],
+            "zero",
+            50,
+            vec![q(record("Point"))],
+            Vec::new(),
+            q(record("Point")),
+        ),
+        instance(&["m"], "zero", 50, vec![f()], Vec::new(), f()),
+    ]));
+    assert_eq!(
+        names(&plan),
+        [
+            "constrain_f32",
+            "constrain_f64",
+            "neg",
+            "min_f32_f32",
+            "min_f32_f32_f32",
+            "lerp_f32",
+            "lerp_f64",
+            "zero_Point",
+            "zero_f32",
+        ]
+    );
+    let constrain = &plan.functions[0];
+    assert_eq!(
+        constrain.instance,
+        Some(FunctionInstancePlan {
+            spelling: "float".to_owned(),
+            arg_names: vec!["f32".to_owned()],
+        })
+    );
+    assert!(constrain.fallible, "an instantiation may always throw");
+    assert!(plan.functions.iter().any(|f| f.instance.is_none()));
+}
+
+#[test]
+fn function_annotations_apply_to_every_instantiation() {
+    let items = || {
+        vec![
+            instance(
+                &["m"],
+                "fill",
+                10,
+                vec![q(float_ty())],
+                vec![param("p", ptr(q(float_ty())))],
+                q(Type::Void),
+            ),
+            instance(
+                &["m"],
+                "fill",
+                10,
+                vec![q(f64_ty())],
+                vec![param("p", ptr(q(f64_ty())))],
+                q(Type::Void),
+            ),
+        ]
+    };
+    // Without an annotation both are skipped, under their instantiation's name.
+    let plan = check(&module(items()));
+    let skipped: Vec<&str> = plan.skipped.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(skipped, ["m::fill<float>", "m::fill<double>"]);
+    assert_eq!(plan.suggestions.len(), 2, "{:?}", plan.suggestions);
+
+    // The template's full name annotates every instantiation.
+    let plan = check_with(
+        &module(items()),
+        "[functions.\"m::fill\".params]\np = \"borrowed\"\n",
+    )
+    .unwrap();
+    assert_eq!(names(&plan), ["fill_f32", "fill_f64"]);
+
+    let plan = check_with(&module(items()), "[functions.\"m::fill\"]\nskip = true\n").unwrap();
+    assert!(plan.functions.is_empty());
+    let skipped: Vec<(&str, &str)> = plan
+        .skipped
+        .iter()
+        .map(|s| (s.name.as_str(), s.reason.as_str()))
+        .collect();
+    assert_eq!(
+        skipped,
+        [
+            ("m::fill<float>", REASON_SKIP),
+            ("m::fill<double>", REASON_SKIP)
+        ]
+    );
+}
+
+#[test]
+fn instantiations_return_plain_values_only_with_the_library_promise() {
+    let items = || {
+        vec![instance(
+            &["m"],
+            "neg",
+            1,
+            vec![q(float_ty())],
+            vec![param("v", q(float_ty()))],
+            q(float_ty()),
+        )]
+    };
+    assert!(check(&module(items())).functions[0].fallible);
+    let plan = check_with(&module(items()), "[library]\nexceptions = false\n").unwrap();
+    assert!(!plan.functions[0].fallible);
 }
 
 mod keeps;
