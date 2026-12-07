@@ -37,6 +37,9 @@ const REASON_CLASS_TEMPLATE: &str = "Class template: cannot be bound without bei
      instantiate it with `[templates]` in `ferrobridge.toml` (e.g. `Vector3f = \"Vector3<float>\"`).";
 const REASON_SPECIALIZATION: &str = "Explicit specialization of a class template: not bound; only \
      instantiations of the primary template requested with `[templates]` are.";
+const REASON_FUNCTION_SPECIALIZATION: &str = "Explicit specialization of a function template: not \
+     bound as a function of its own. Instantiate the template with `[function_templates]` in \
+     `ferrobridge.toml`; calling that instantiation uses this specialization.";
 const REASON_DEPENDENT: &str = "This type depending on a template parameter is not supported yet.";
 const REASON_MEMBER_TEMPLATE_PARAM: &str =
     "A member template's parameter; only the class's own parameters can be substituted.";
@@ -410,6 +413,15 @@ impl<'tu> Lowering<'tu> {
                 self.namespace.pop();
             }
             _ if is_linkage_spec(cursor) => self.visit_children(cursor),
+            // `template <> short neg<short>(short)`: reached by calling the template's
+            // instantiation, so not bound under the template's name as well.
+            cx::CXCursor_FunctionDecl if !cursor.specialized_template().is_null() => {
+                self.unsupported(
+                    cursor,
+                    "function_template_specialization",
+                    REASON_FUNCTION_SPECIALIZATION,
+                );
+            }
             cx::CXCursor_FunctionDecl => self.function(cursor),
             // `template <> struct is_real<float> { … }`: a class whose name is the template's, once
             // per specialization.

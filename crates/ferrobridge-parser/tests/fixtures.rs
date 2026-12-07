@@ -76,6 +76,11 @@ fn free_functions() {
     snapshot("free_functions");
 }
 
+#[test]
+fn function_templates() {
+    snapshot("function_templates");
+}
+
 /// An explicit specialization of a function template is reached through the template's
 /// instantiation (`[function_templates]`), not bound as a function of its own.
 #[test]
