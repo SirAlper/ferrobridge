@@ -76,6 +76,39 @@ fn free_functions() {
     snapshot("free_functions");
 }
 
+/// An explicit specialization of a function template is reached through the template's
+/// instantiation (`[function_templates]`), not bound as a function of its own.
+#[test]
+fn explicit_specializations_of_function_templates_are_not_bound() {
+    let module = parse_header(&fixture("function_templates"), &ParseOptions::default()).unwrap();
+    let functions: Vec<&str> = module
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Function(f) => Some(f.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(functions, ["plain"]);
+    let specializations: Vec<_> = module
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Unsupported(u) if u.construct == "function_template_specialization" => Some(u),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(specializations.len(), 1, "{specializations:?}");
+    let specialization = specializations[0];
+    assert_eq!(specialization.name, "m::neg");
+    assert_eq!(specialization.location.line, 12);
+    assert!(
+        specialization.reason.contains("[function_templates]"),
+        "{}",
+        specialization.reason
+    );
+}
+
 /// Which classes get an implicit constructor, as the compiler says.
 #[test]
 fn implicit_constructors() {
