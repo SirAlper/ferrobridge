@@ -571,6 +571,97 @@ arg1 = "borrowed"
     }
 
     #[test]
+    fn function_templates_are_read_in_file_order() {
+        let text = "[function_templates]\n\"math::constrain\" = [\"float\", \" double \"]\n\
+                    \"lerp\" = [\"float, int\"]\n";
+        let annotations = parse(text).unwrap();
+        assert_eq!(
+            annotations.function_instantiations(),
+            [
+                ("math::constrain".to_owned(), "float".to_owned()),
+                ("math::constrain".to_owned(), "double".to_owned()),
+                ("lerp".to_owned(), "float, int".to_owned()),
+            ]
+        );
+        assert_eq!(annotations.function_templates[0].line, 2);
+        assert_eq!(annotations.function_templates[1].line, 3);
+        assert!(!annotations.is_empty());
+
+        // Without the section nothing changes.
+        let annotations = parse("").unwrap();
+        assert!(annotations.function_templates.is_empty());
+        assert!(annotations.is_empty());
+
+        // Next to `[templates]`, both are read and neither changes the other.
+        let annotations = parse(
+            "[templates]\nVector3f = \"Vector3<float>\"\n\n[function_templates]\n\"m::f\" = [\"float\"]\n",
+        )
+        .unwrap();
+        assert_eq!(
+            annotations.instantiations(),
+            [("Vector3f".to_owned(), "Vector3<float>".to_owned())]
+        );
+        assert_eq!(
+            annotations.function_templates,
+            [FunctionTemplateEntry {
+                name: "m::f".to_owned(),
+                args: vec!["float".to_owned()],
+                line: 5,
+            }]
+        );
+    }
+
+    #[test]
+    fn function_template_names_must_be_full_cpp_names() {
+        for key in [
+            "\"math::constrain<float>\"",
+            "\"::math::f\"",
+            "\"math::\"",
+            "\"\"",
+            "\"a b\"",
+        ] {
+            let (line, message) =
+                invalid_line(&format!("[function_templates]\n{key} = [\"float\"]\n"));
+            assert_eq!(line, 2, "{key}");
+            assert!(message.contains("full C++ name"), "{key}: {message}");
+        }
+    }
+
+    #[test]
+    fn function_template_lists_cannot_be_empty() {
+        let (line, message) = invalid_line("[function_templates]\nf = []\n");
+        assert_eq!(line, 2);
+        assert!(message.contains("at least one"), "{message}");
+    }
+
+    #[test]
+    fn function_template_arguments_cannot_be_blank() {
+        let (line, message) =
+            invalid_line("[function_templates]\nf = [\n  \"float\",\n  \" \",\n]\n");
+        assert_eq!(line, 4);
+        assert!(
+            message.contains("empty template argument list"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn function_template_arguments_are_listed_once() {
+        let (line, message) =
+            invalid_line("[function_templates]\nf = [\n  \"float\",\n  \" float\",\n]\n");
+        assert_eq!(line, 4);
+        assert!(message.contains("`float` twice"), "{message}");
+    }
+
+    #[test]
+    fn function_template_values_must_be_lists_of_strings() {
+        for value in ["\"float\"", "[1]"] {
+            let (line, _) = invalid_line(&format!("[function_templates]\nf = {value}\n"));
+            assert_eq!(line, 2, "{value}");
+        }
+    }
+
+    #[test]
     fn library_without_exceptions_is_a_promise_with_a_line() {
         let annotations = parse("# library\n[library]\nexceptions = false\n").unwrap();
         assert_eq!(annotations.no_exceptions, Some(3));
