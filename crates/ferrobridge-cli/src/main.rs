@@ -273,7 +273,8 @@ fn analyze(
     config: Option<&Path>,
     options: &ParseOptions,
 ) -> Result<(BridgePlan, Vec<PathBuf>), ExitCode> {
-    // Annotations first: `[templates]` goes to the parser as instantiations.
+    // Annotations first: `[templates]` and `[function_templates]` go to the parser as
+    // instantiations.
     let annotations = match config {
         Some(path) => Annotations::from_file(path).map_err(|error| {
             eprintln!("✗ {error}");
@@ -283,6 +284,7 @@ fn analyze(
     };
     let mut options = options.clone();
     options.instantiate = annotations.instantiations();
+    options.instantiate_functions = annotations.function_instantiations();
     let parsed = ferrobridge_parser::parse_headers_with_inclusions(headers, &options)
         .map_err(|e| report(&e))?;
     let plan = ferrobridge_analysis::check(&parsed.module, &annotations).map_err(|issues| {

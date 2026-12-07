@@ -33,8 +33,9 @@ pub use config::{
 };
 pub use plan::{
     AnnotationIssue, Assumption, BridgePlan, BridgeType, Callee, ClassPlan, ConstantPlan,
-    ConstantValue, EnumPlan, FieldPlan, FunctionPlan, IntType, LengthParam, OperatorKind,
-    ParamPlan, Pass, Returns, Skipped, Suggestion, SuggestionTarget, TypeRef, ValueLayout,
+    ConstantValue, EnumPlan, FieldPlan, FunctionInstancePlan, FunctionPlan, IntType, LengthParam,
+    OperatorKind, ParamPlan, Pass, Returns, Skipped, Suggestion, SuggestionTarget, TypeRef,
+    ValueLayout,
 };
 pub use suggest::render_suggestions;
 
@@ -211,9 +212,24 @@ struct Candidate<'c> {
 impl Checker<'_> {
     fn free_function(&mut self, function: &Function) -> Option<FunctionPlan> {
         let name = qualified(&function.namespace, &function.name);
-        self.bind(Candidate {
-            key: name.clone(),
-            display: name,
+        // An instantiation is annotated with the template's name and listed with its arguments.
+        let (display, instance) = match &function.instance_of {
+            Some(instance) => (
+                format!("{name}<{}>", instance.spelling),
+                Some(FunctionInstancePlan {
+                    spelling: instance.spelling.clone(),
+                    arg_names: instance
+                        .args
+                        .iter()
+                        .map(|arg| naming::arg_name(arg, &self.known))
+                        .collect(),
+                }),
+            ),
+            None => (name.clone(), None),
+        };
+        let bound = self.bind(Candidate {
+            key: name,
+            display,
             callee: Callee::Free {
                 namespace: function.namespace.clone(),
                 cpp_name: function.name.clone(),
@@ -224,7 +240,8 @@ impl Checker<'_> {
             object: None,
             noexcept: function.noexcept,
             location: &function.location,
-        })
+        })?;
+        Some(FunctionPlan { instance, ..bound })
     }
 
     fn class_plan(&mut self, class: &Class) -> Option<ClassPlan> {
@@ -754,6 +771,7 @@ impl Checker<'_> {
             lengths,
             // A `const` on a reference or pointer return is on the referent, not on the return type.
             const_return: return_type.is_some_and(|ty| ty.is_const),
+            instance: None,
             location: location.clone(),
         })
     }

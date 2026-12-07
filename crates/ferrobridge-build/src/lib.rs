@@ -514,7 +514,8 @@ mod generate {
             rerun_if_changed(path);
         }
 
-        // Annotations first: `[templates]` goes to the parser as instantiations.
+        // Annotations first: `[templates]` and `[function_templates]` go to the parser as
+        // instantiations.
         let annotations = match &bridge.config {
             Some(path) => {
                 rerun_if_changed(path);
@@ -524,6 +525,7 @@ mod generate {
         };
         let mut options = parse_options(build, bridge, source_flags);
         options.instantiate = annotations.instantiations();
+        options.instantiate_functions = annotations.function_instantiations();
         let parsed = ferrobridge_parser::parse_headers_with_inclusions(&paths, &options)
             .map_err(|error| fail(describe_parser_error(&error)))?;
         if !build.flag_sources.is_empty() {
