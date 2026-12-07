@@ -157,6 +157,17 @@ pub struct TemplateEntry {
     pub line: usize,
 }
 
+/// An entry of the `[function_templates]` section: `"math::constrain" = ["float", "double"]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionTemplateEntry {
+    /// The function template's full C++ name (e.g. `math::constrain`).
+    pub name: String,
+    /// The template argument lists, one per instantiation, as written (e.g. `float`, `float, int`).
+    pub args: Vec<String>,
+    /// The entry's line.
+    pub line: usize,
+}
+
 /// All annotations read from `ferrobridge.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Annotations {
@@ -166,6 +177,8 @@ pub struct Annotations {
     pub functions: BTreeMap<String, FunctionAnnotation>,
     /// Class templates to instantiate, in file order.
     pub templates: Vec<TemplateEntry>,
+    /// Function templates to instantiate, in file order.
+    pub function_templates: Vec<FunctionTemplateEntry>,
     /// `[classes]`: full C++ name (or the Rust name of a template instantiation) → annotations.
     pub classes: BTreeMap<String, ClassAnnotation>,
     /// `[library] exceptions = false`: the promise "this library does not throw exceptions" and its line.
@@ -202,6 +215,8 @@ struct RawFile {
     functions: BTreeMap<Spanned<String>, RawFunction>,
     #[serde(default)]
     templates: BTreeMap<Spanned<String>, Spanned<String>>,
+    #[serde(default)]
+    function_templates: BTreeMap<Spanned<String>, Vec<Spanned<String>>>,
     #[serde(default)]
     classes: BTreeMap<Spanned<String>, RawClass>,
     library: Option<RawLibrary>,
@@ -324,6 +339,57 @@ impl Annotations {
             });
         }
         templates.sort_by_key(|t| t.line);
+        let mut function_templates = Vec::new();
+        for (name, lists) in raw.function_templates {
+            let line = line_of(text, name.span().start);
+            let name = name.into_inner();
+            let invalid = |line, message| ConfigError::Invalid {
+                source_name: source_name.to_owned(),
+                line,
+                message,
+            };
+            if !is_cpp_qualified_name(&name) {
+                return Err(invalid(
+                    line,
+                    format!(
+                        "the `[function_templates]` key `{name}` must be a function template's \
+                         full C++ name without template arguments (e.g. `\"math::constrain\"`)"
+                    ),
+                ));
+            }
+            if lists.is_empty() {
+                return Err(invalid(
+                    line,
+                    format!(
+                        "the `[function_templates]` entry `{name}` lists no instantiation; give at \
+                         least one template argument list (e.g. `[\"float\"]`)"
+                    ),
+                ));
+            }
+            let mut args: Vec<String> = Vec::with_capacity(lists.len());
+            for list in lists {
+                let list_line = line_of(text, list.span().start);
+                let list = list.into_inner().trim().to_owned();
+                if list.is_empty() {
+                    return Err(invalid(
+                        list_line,
+                        format!(
+                            "the `[function_templates]` entry `{name}` has an empty template \
+                             argument list; write the arguments (e.g. `\"float\"`)"
+                        ),
+                    ));
+                }
+                if args.contains(&list) {
+                    return Err(invalid(
+                        list_line,
+                        format!("the `[function_templates]` entry `{name}` lists `{list}` twice"),
+                    ));
+                }
+                args.push(list);
+            }
+            function_templates.push(FunctionTemplateEntry { name, args, line });
+        }
+        function_templates.sort_by_key(|t| t.line);
         let mut classes = BTreeMap::new();
         for (name, class) in raw.classes {
             let line = line_of(text, name.span().start);
@@ -359,6 +425,7 @@ impl Annotations {
             source_name: source_name.to_owned(),
             functions,
             templates,
+            function_templates,
             classes,
             no_exceptions,
         })
@@ -368,6 +435,7 @@ impl Annotations {
     pub fn is_empty(&self) -> bool {
         self.functions.is_empty()
             && self.templates.is_empty()
+            && self.function_templates.is_empty()
             && self.classes.is_empty()
             && self.no_exceptions.is_none()
     }
@@ -379,6 +447,27 @@ impl Annotations {
             .map(|t| (t.rust_name.clone(), t.spelling.clone()))
             .collect()
     }
+
+    /// The function template instantiations to give to the parser: (full C++ name, template
+    /// arguments), one pair per instantiation, in file and list order.
+    pub fn function_instantiations(&self) -> Vec<(String, String)> {
+        self.function_templates
+            .iter()
+            .flat_map(|t| t.args.iter().map(|args| (t.name.clone(), args.clone())))
+            .collect()
+    }
+}
+
+/// Is `name` a full C++ name: identifiers separated by `::`, without a leading `::` or template
+/// arguments?
+fn is_cpp_qualified_name(name: &str) -> bool {
+    name.split("::").all(|part| {
+        let mut chars = part.chars();
+        chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 fn located<T>(text: &str, spanned: Spanned<T>) -> Located<T> {
