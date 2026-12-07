@@ -3,7 +3,7 @@ source: crates/ferrobridge-parser/tests/fixtures.rs
 expression: portable(&module)
 ---
 {
-  "format_version": 6,
+  "format_version": 7,
   "items": [
     {
       "kind": "class",

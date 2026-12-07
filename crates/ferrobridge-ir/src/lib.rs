@@ -12,14 +12,15 @@ mod types;
 
 pub use item::{
     AddressStorage, Class, Constant, ConstantValue, Constructor, Destructor, Enum, EnumVariant,
-    Field, Function, Item, Layout, Method, Param, SourceLocation, TemplateInstance, Unsupported,
+    Field, Function, FunctionInstance, Item, Layout, Method, Param, SourceLocation,
+    TemplateInstance, Unsupported,
 };
 pub use types::{QualType, Type};
 
 use serde::{Deserialize, Serialize};
 
 /// The version of the IR's JSON format. Incremented when the format changes incompatibly.
-pub const IR_FORMAT_VERSION: u32 = 6;
+pub const IR_FORMAT_VERSION: u32 = 7;
 
 /// The root of the symbols read from a C++ header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,6 +194,7 @@ mod tests {
                         declared_in: None,
                     }),
                     noexcept: true,
+                    instance_of: None,
                     location: location(9),
                 }),
             ],
@@ -277,6 +279,7 @@ mod tests {
                         ty: Type::Void,
                     },
                     noexcept: true,
+                    instance_of: None,
                     location: location(3),
                 }),
                 Item::Unsupported(Unsupported {
@@ -298,6 +301,7 @@ mod tests {
             params: Vec::new(),
             return_type: int32(),
             noexcept: false,
+            instance_of: None,
             location: location(1),
         }))
         .unwrap();

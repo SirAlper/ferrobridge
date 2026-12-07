@@ -155,6 +155,7 @@ impl ParseArgs {
             extra_args,
             prelude: self.prelude,
             instantiate: Vec::new(),
+            instantiate_functions: Vec::new(),
         })
     }
 }

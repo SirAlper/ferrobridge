@@ -3,7 +3,7 @@ source: crates/ferrobridge-parser/tests/fixtures.rs
 expression: portable(&module)
 ---
 {
-  "format_version": 6,
+  "format_version": 7,
   "items": [
     {
       "kind": "class",
@@ -172,7 +172,7 @@ expression: portable(&module)
       "kind": "unsupported",
       "construct": "function_template",
       "name": "identity",
-      "reason": "Templates of this kind are not supported yet.",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
       "location": {
         "file": "input.h",
         "line": 16,

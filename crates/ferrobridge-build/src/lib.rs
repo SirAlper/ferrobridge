@@ -606,6 +606,7 @@ mod generate {
             extra_args,
             prelude: bridge.prelude.clone(),
             instantiate: Vec::new(),
+            instantiate_functions: Vec::new(),
         }
     }
 

@@ -3,13 +3,13 @@ source: crates/ferrobridge-parser/tests/fixtures.rs
 expression: portable(&module)
 ---
 {
-  "format_version": 6,
+  "format_version": 7,
   "items": [
     {
       "kind": "unsupported",
       "construct": "function_template",
       "name": "m::neg",
-      "reason": "Templates of this kind are not supported yet.",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
       "location": {
         "file": "input.h",
         "line": 8,
@@ -65,6 +65,178 @@ expression: portable(&module)
         "file": "input.h",
         "line": 15,
         "column": 12
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::twice",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 19,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::twice",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 21,
+        "column": 4
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::convert",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 25,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::clamp",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 29,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "class_template",
+      "name": "m::Pair",
+      "reason": "Class template: cannot be bound without being instantiated with a concrete type; instantiate it with `[templates]` in `ferrobridge.toml` (e.g. `Vector3f = \"Vector3<float>\"`).",
+      "location": {
+        "file": "input.h",
+        "line": 33,
+        "column": 8
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::sum",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 38,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::square",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 42,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::first",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 48,
+        "column": 24
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::half",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 50,
+        "column": 6
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::count",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 52,
+        "column": 5
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::scale",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 54,
+        "column": 5
+      }
+    },
+    {
+      "kind": "class",
+      "name": "Widget",
+      "namespace": [
+        "m"
+      ],
+      "is_abstract": false,
+      "is_polymorphic": false,
+      "destructor": {
+        "kind": "public",
+        "is_virtual": false
+      },
+      "constructors": [
+        {
+          "params": [],
+          "noexcept": true,
+          "implicit": true,
+          "location": {
+            "file": "input.h",
+            "line": 57,
+            "column": 8
+          }
+        }
+      ],
+      "methods": [],
+      "unsupported_members": [
+        {
+          "construct": "method_template",
+          "name": "m::Widget::get",
+          "reason": "Templates of this kind are not supported yet.",
+          "location": {
+            "file": "input.h",
+            "line": 59,
+            "column": 7
+          }
+        }
+      ],
+      "layout": {
+        "size_bytes": 1,
+        "align_bytes": 1
+      },
+      "storage": {
+        "kind": "none"
+      },
+      "may_be_subclass": false,
+      "location": {
+        "file": "input.h",
+        "line": 57,
+        "column": 8
       }
     }
   ]
