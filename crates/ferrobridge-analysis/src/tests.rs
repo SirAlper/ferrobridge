@@ -2058,6 +2058,8 @@ fn instantiations_of_one_template_are_named_by_their_arguments() {
         Some(FunctionInstancePlan {
             spelling: "float".to_owned(),
             arg_names: vec!["f32".to_owned()],
+            cpp_return: "float".to_owned(),
+            cpp_params: vec!["float".to_owned(), "float".to_owned()],
         })
     );
     assert!(constrain.fallible, "an instantiation may always throw");
@@ -2113,6 +2115,43 @@ fn function_annotations_apply_to_every_instantiation() {
             ("m::fill<float>", REASON_SKIP),
             ("m::fill<double>", REASON_SKIP)
         ]
+    );
+}
+
+#[test]
+fn instantiations_carry_their_exact_cpp_signature() {
+    // `const Point fill<int32_t>(int32_t* p, const Point& at, const std::vector<float>& xs)`: the
+    // shim casts the template to this type, so typedefs are resolved, classes get their full path and
+    // `const` stays where C++ has it.
+    let i32_typedef = || int("int32_t", "int", 4, true, true);
+    let plan = check_with(
+        &module(vec![
+            class("Point", Vec::new(), Vec::new()),
+            instance(
+                &["m"],
+                "fill",
+                10,
+                vec![q(i32_typedef())],
+                vec![
+                    param("p", ptr(q(i32_typedef()))),
+                    param("at", q(lref(konst(record("Point"))))),
+                    param("xs", q(lref(konst(vector(float_ty()))))),
+                ],
+                konst(record("Point")),
+            ),
+        ]),
+        "[functions.\"m::fill\".params]\np = \"borrowed\"\n",
+    )
+    .unwrap();
+    let instance = plan.functions[0].instance.as_ref().unwrap();
+    assert_eq!(instance.cpp_return, "::geo::Point const");
+    assert_eq!(
+        instance.cpp_params,
+        ["int*", "::geo::Point const&", "::std::vector<float> const&"]
+    );
+    assert!(
+        plan.functions[0].needs_shim(),
+        "only a shim can name an instantiation"
     );
 }
 

@@ -1,6 +1,6 @@
 // Function templates: bound only when instantiated through `[function_templates]` (M14).
 #pragma once
-
+#include <stdexcept>
 namespace m {
 
 // A function template: not bound without an instantiation.
@@ -58,5 +58,26 @@ struct Widget {
     template <typename T>
     T get() const { return T(); }
 };
+
+// `pick<float>(v)` would be ambiguous here; the shim's cast selects each template by its type.
+template <typename T>
+int pick(T) { return 1; }
+template <typename T>
+int pick(const T&) { return 2; }
+
+// The exception specification depends on `T`; the specialization for `int` throws.
+template <typename T>
+T checked(T v) noexcept(sizeof(T) > 4) { return v; }
+template <>
+inline int checked<int>(int v) {
+    if (v < 0) {
+        throw std::invalid_argument("negative");
+    }
+    return v;
+}
+
+// Declared only: defined and explicitly instantiated in `impl.cc` (like ArduPilot's `wrap_180`).
+template <typename T>
+T cube(T v);
 
 }  // namespace m
