@@ -348,6 +348,229 @@ fn an_instantiation_spelling_cannot_inject_code() {
     );
 }
 
+fn instantiate_functions(entries: &[(&str, &str)]) -> ParseOptions {
+    ParseOptions {
+        instantiate: vec![("PairF".to_owned(), "m::Pair<float>".to_owned())],
+        instantiate_functions: entries
+            .iter()
+            .map(|(name, args)| ((*name).to_owned(), (*args).to_owned()))
+            .collect(),
+        ..ParseOptions::default()
+    }
+}
+
+/// A short form of a type for the assertions below.
+fn short(ty: &ferrobridge_ir::QualType) -> String {
+    let inner = match &ty.ty {
+        Type::Void => "void".to_owned(),
+        Type::Integer { spelling, .. } | Type::Float { spelling, .. } => spelling.clone(),
+        Type::Pointer { pointee } => format!("{}*", short(pointee)),
+        Type::LValueRef { referent } => format!("{}&", short(referent)),
+        Type::Record { name, .. } => name.clone(),
+        Type::Unsupported { .. } => "unsupported".to_owned(),
+        other => format!("{other:?}"),
+    };
+    if ty.is_const {
+        format!("const {inner}")
+    } else {
+        inner
+    }
+}
+
+/// `[function_templates]`: every requested argument list instantiates every namespace-scope
+/// template of that name, lowered from the pattern with the parameters substituted.
+#[test]
+fn function_templates_are_instantiated_from_their_pattern() {
+    let options = instantiate_functions(&[
+        ("m::neg", "short"),
+        ("m::neg", "float"),
+        ("m::twice", "float"),
+        ("m::convert", "int, double"),
+        ("m::convert", "int"),
+        ("m::clamp", "float"),
+        ("m::sum", "float"),
+        ("m::sum", "double"),
+        ("m::square", "int"),
+        ("m::first", "float"),
+        ("m::half", "int"),
+        ("m::count", "int"),
+        ("m::scale", "int"),
+        ("m::missing", "int"),
+        ("m::Widget::get", "int"),
+    ]);
+    let module = parse_header(&fixture("function_templates"), &options).unwrap();
+    insta::assert_json_snapshot!("function_template_instances", portable(&module));
+
+    let functions: Vec<String> = module
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Function(f) => Some(format!(
+                "{}::{}<{}>({}) -> {} noexcept={}",
+                f.namespace.join("::"),
+                f.name,
+                f.instance_of.as_ref().map_or("-", |i| i.spelling.as_str()),
+                f.params
+                    .iter()
+                    .map(|p| short(&p.ty))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                short(&f.return_type),
+                f.noexcept,
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        functions,
+        [
+            "m::neg<short>(short) -> short noexcept=false",
+            "m::neg<float>(float) -> float noexcept=false",
+            "m::plain<->(int) -> int noexcept=false",
+            "m::twice<float>(float) -> float noexcept=false",
+            "m::twice<float>(float*) -> float* noexcept=false",
+            "m::convert<int, double>(double) -> int noexcept=false",
+            // The pattern says `noexcept`, but an instantiation may reach a specialization that
+            // throws (ADR-0015).
+            "m::clamp<float>(float, const float&, const float&) -> float noexcept=false",
+            "m::sum<float>(const PairF&) -> float noexcept=false",
+            "m::sum<double>(const unsupported&) -> double noexcept=false",
+            "m::square<int>(int) -> int noexcept=false",
+            "m::first<float>(const float&) -> unsupported noexcept=false",
+            "m::half<int>(int) -> unsupported noexcept=false",
+        ]
+    );
+    let Some(Item::Function(sum)) = module
+        .items
+        .iter()
+        .find(|item| matches!(item, Item::Function(f) if f.name == "sum"))
+    else {
+        panic!("sum<float> was expected");
+    };
+    let instance = sum.instance_of.as_ref().unwrap();
+    assert_eq!(instance.args.len(), 1);
+    assert_eq!(short(&instance.args[0]), "float");
+    // The template's location.
+    assert_eq!(sum.location.line, 38);
+
+    let unsupported: Vec<(String, String)> = module
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Unsupported(u) if u.construct.starts_with("function_template") => {
+                Some((u.construct.clone(), u.name.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let pairs: Vec<(&str, &str)> = unsupported
+        .iter()
+        .map(|(c, n)| (c.as_str(), n.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("function_template_specialization", "m::neg"),
+            ("function_template_instance", "m::convert<int>"),
+            ("function_template_instance", "m::count<int>"),
+            ("function_template_instance", "m::scale<int>"),
+            ("function_template_instance", "m::missing<int>"),
+            ("function_template_instance", "m::Widget::get<int>"),
+        ]
+    );
+    // Every reason says what is wrong.
+    let reason = |name: &str| {
+        module
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Unsupported(u) if u.name == name => Some(u.reason.clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(
+        reason("m::convert<int>").contains("2 template parameters"),
+        "{}",
+        reason("m::convert<int>")
+    );
+    assert!(
+        reason("m::count<int>").contains("pack"),
+        "{}",
+        reason("m::count<int>")
+    );
+    assert!(
+        reason("m::scale<int>").contains("non-type"),
+        "{}",
+        reason("m::scale<int>")
+    );
+    assert!(
+        reason("m::missing<int>").contains("no namespace-scope function template"),
+        "{}",
+        reason("m::missing<int>")
+    );
+}
+
+/// Without a `[function_templates]` entry, a function template is listed with how to bind it.
+#[test]
+fn function_templates_without_an_instantiation_say_how_to_bind_them() {
+    let module = parse_header(&fixture("function_templates"), &ParseOptions::default()).unwrap();
+    let neg = module
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Unsupported(u) if u.construct == "function_template" && u.name == "m::neg" => {
+                Some(u)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        neg.reason.contains("[function_templates]"),
+        "{}",
+        neg.reason
+    );
+    // `square` is declared twice and listed once.
+    let squares = module
+        .items
+        .iter()
+        .filter(|item| matches!(item, Item::Unsupported(u) if u.name == "m::square"))
+        .count();
+    assert_eq!(squares, 1);
+}
+
+#[test]
+fn a_function_template_argument_that_is_not_a_type_names_its_entry() {
+    let error = parse_header(
+        &fixture("function_templates"),
+        &instantiate_functions(&[("m::scale", "3")]),
+    )
+    .unwrap_err();
+    let ParserError::ParseFailed { diagnostics } = &error else {
+        panic!("ParseFailed was expected: {error:?}");
+    };
+    let first = diagnostics[0].to_string();
+    assert!(
+        first.starts_with("`[function_templates]` \"m::scale\" = \"3\": "),
+        "{first}"
+    );
+}
+
+#[test]
+fn function_template_arguments_cannot_inject_code() {
+    for args in ["float>(); void evil(); x<int", "float> {}", "float\n"] {
+        let error = parse_header(
+            &fixture("function_templates"),
+            &instantiate_functions(&[("m::neg", args)]),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error, ParserError::InvalidArgument(_)),
+            "{args:?}: {error:?}"
+        );
+    }
+}
+
 #[test]
 fn syntax_error_reports_diagnostics_with_line_numbers() {
     let error = parse_header(&fixture("syntax_error"), &ParseOptions::default()).unwrap_err();

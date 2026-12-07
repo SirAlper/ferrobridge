@@ -14,4 +14,49 @@ inline short neg<short>(short v) { return v == -32768 ? 32767 : static_cast<shor
 // An ordinary function next to them is still bound.
 inline int plain(int v) { return v; }
 
+// Two templates with the same name and parameter count: each instantiation is its own function.
+template <typename T>
+T twice(T v) { return v + v; }
+template <typename T>
+T* twice(T* p) { return p; }
+
+// Two parameters, given in the order of the template's parameter list.
+template <typename T, typename U>
+T convert(U v) { return static_cast<T>(v); }
+
+// The pattern's `noexcept` is not trusted: a specialization may throw.
+template <typename T>
+T clamp(T v, const T& lo, const T& hi) noexcept { return v < lo ? lo : (hi < v ? hi : v); }
+
+// A class template used by a function template: tied to its `[templates]` instantiation.
+template <typename T>
+struct Pair {
+    T a;
+    T b;
+};
+template <typename T>
+T sum(const Pair<T>& p) { return p.a + p.b; }
+
+// Declared, then defined: one template, instantiated once.
+template <typename T>
+T square(T v);
+template <typename T>
+T square(T v) { return v * v; }
+
+// Not bound, each with a reason.
+template <typename T>
+typename T::value_type first(const T& c) { return c.front(); }
+template <typename T>
+auto half(T v) -> decltype(v / 2) { return v / 2; }
+template <typename... Ts>
+int count(Ts...) { return static_cast<int>(sizeof...(Ts)); }
+template <int N>
+int scale(int v) { return v * N; }
+
+// A member function template: not a namespace-scope template.
+struct Widget {
+    template <typename T>
+    T get() const { return T(); }
+};
+
 }  // namespace m
