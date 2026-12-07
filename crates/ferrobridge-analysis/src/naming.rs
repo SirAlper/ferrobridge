@@ -2,13 +2,18 @@
 //!
 //! - A name defined once stays as it is.
 //! - If the same C++ name exists in different namespaces, it gets a namespace prefix (`geo_length`).
-//! - *All* overloads get a suffix derived from the parameter types (`clamp_i32`).
+//! - *All* overloads get a suffix derived from the parameter types (`clamp_i32`). If every one of
+//!   them is an instantiation of the same function template, the suffix comes from the template
+//!   arguments instead (`constrain_f32`); a single instantiation has none (ADR-0005 amendment).
 //! - Rust keywords are escaped with `_` (`type_`); the C++ name is kept with `cxx_name`.
 //! - Names that still clash after all this get a sequence number (`_2`).
 
 use std::collections::{HashMap, HashSet};
 
+use ferrobridge_ir::{QualType, SourceLocation, Type};
+
 use crate::plan::{BridgeType, Callee, FunctionPlan};
+use crate::rules::{self, Known};
 
 /// Rust's strict and reserved keywords.
 const RUST_KEYWORDS: [&str; 52] = [
@@ -124,6 +129,38 @@ fn type_token(ty: &BridgeType) -> String {
     }
 }
 
+/// The short Rust word for a template argument (`f32`, `Vector3f`). An argument that has no Rust
+/// type is named after its C++ spelling (`float*` → `float`).
+pub(crate) fn arg_name(arg: &QualType, known: &Known) -> String {
+    let named = match &arg.ty {
+        Type::Record {
+            name, namespace, ..
+        } => known
+            .classes
+            .get(&(namespace.clone(), name.clone()))
+            .map(|class| class.type_ref.rust_name.clone()),
+        ty => rules::non_ref(ty, known).ok().map(|ty| type_token(&ty)),
+    };
+    named.unwrap_or_else(|| {
+        let spelled = rules::spell(&QualType {
+            is_const: false,
+            ty: arg.ty.clone(),
+        });
+        spelled
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("_")
+    })
+}
+
+/// Which template a function plan instantiates: its C++ name and the template's location.
+fn template_of(plan: &FunctionPlan) -> Option<(&Callee, &SourceLocation)> {
+    plan.instance
+        .as_ref()
+        .map(|_| (&plan.callee, &plan.location))
+}
+
 fn overload_suffix(plan: &FunctionPlan) -> String {
     if plan.params.is_empty() {
         "noargs".to_owned()
@@ -139,15 +176,28 @@ fn overload_suffix(plan: &FunctionPlan) -> String {
 /// Adds a suffix to all those carrying the same base name, then escapes keywords.
 fn apply_overloads(plans: &mut [&mut FunctionPlan], bases: Vec<String>) {
     let mut counts: HashMap<&str, usize> = HashMap::new();
-    for base in &bases {
+    // The templates behind each base name; `None` for a function that is not an instantiation.
+    let mut templates: HashMap<&str, Vec<Option<(&Callee, &SourceLocation)>>> = HashMap::new();
+    for (base, plan) in bases.iter().zip(plans.iter()) {
         *counts.entry(base.as_str()).or_default() += 1;
+        let seen = templates.entry(base.as_str()).or_default();
+        let template = template_of(plan);
+        if !seen.contains(&template) {
+            seen.push(template);
+        }
     }
     let names: Vec<String> = bases
         .iter()
         .zip(plans.iter())
         .map(|(base, plan)| {
+            let one_template = matches!(templates[base.as_str()].as_slice(), [Some(_)]);
             let name = if counts[base.as_str()] > 1 {
-                format!("{base}_{}", overload_suffix(plan))
+                match &plan.instance {
+                    Some(instance) if one_template => {
+                        format!("{base}_{}", instance.arg_names.join("_"))
+                    }
+                    _ => format!("{base}_{}", overload_suffix(plan)),
+                }
             } else {
                 base.clone()
             };

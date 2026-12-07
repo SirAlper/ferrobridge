@@ -554,7 +554,7 @@ fn pointee_type(pointee: &QualType, known: &Known) -> Result<BridgeType, Rejecti
 }
 
 /// Types that can be passed by value, and the ones rejected for certain.
-fn non_ref(ty: &Type, known: &Known) -> Result<BridgeType, String> {
+pub(crate) fn non_ref(ty: &Type, known: &Known) -> Result<BridgeType, String> {
     match ty {
         Type::Bool => Ok(BridgeType::Bool),
         Type::Integer {

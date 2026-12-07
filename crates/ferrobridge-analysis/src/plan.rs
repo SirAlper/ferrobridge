@@ -404,8 +404,22 @@ pub struct FunctionPlan {
     /// The C++ return type has a top-level `const` (`const T f()`). cxx takes the function's address
     /// with a type it spells without that `const`, which does not compile; the shim returns `T`.
     pub const_return: bool,
+    /// If it calls a function template instantiation (`[function_templates]`), which one. The
+    /// location is then the template's.
+    pub instance: Option<FunctionInstancePlan>,
     /// Where the declaration is in the source.
     pub location: SourceLocation,
+}
+
+/// The function template instantiation a [`FunctionPlan`] calls (ADR-0015).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionInstancePlan {
+    /// The template arguments as C++ code (e.g. `float`, `matrix::Vector3<float>`): the function
+    /// called is `name<spelling>`.
+    pub spelling: String,
+    /// One short Rust word per argument (`f32`, `Vector3f`), for the name's suffix (ADR-0005
+    /// amendment).
+    pub arg_names: Vec<String>,
 }
 
 impl FunctionPlan {
