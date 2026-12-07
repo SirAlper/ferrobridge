@@ -1,0 +1,71 @@
+---
+source: crates/ferrobridge-parser/tests/fixtures.rs
+expression: portable(&module)
+---
+{
+  "format_version": 6,
+  "items": [
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::neg",
+      "reason": "Templates of this kind are not supported yet.",
+      "location": {
+        "file": "input.h",
+        "line": 8,
+        "column": 3
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template_specialization",
+      "name": "m::neg",
+      "reason": "Explicit specialization of a function template: not bound as a function of its own. Instantiate the template with `[function_templates]` in `ferrobridge.toml`; calling that instantiation uses this specialization.",
+      "location": {
+        "file": "input.h",
+        "line": 12,
+        "column": 14
+      }
+    },
+    {
+      "kind": "function",
+      "name": "plain",
+      "namespace": [
+        "m"
+      ],
+      "params": [
+        {
+          "name": "v",
+          "type": {
+            "const": false,
+            "type": {
+              "kind": "integer",
+              "spelling": "int",
+              "builtin": "int",
+              "size_bytes": 4,
+              "signed": true,
+              "fixed_width": false
+            }
+          }
+        }
+      ],
+      "return_type": {
+        "const": false,
+        "type": {
+          "kind": "integer",
+          "spelling": "int",
+          "builtin": "int",
+          "size_bytes": 4,
+          "signed": true,
+          "fixed_width": false
+        }
+      },
+      "noexcept": false,
+      "location": {
+        "file": "input.h",
+        "line": 15,
+        "column": 12
+      }
+    }
+  ]
+}
