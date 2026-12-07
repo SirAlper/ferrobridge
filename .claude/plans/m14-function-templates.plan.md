@@ -140,3 +140,11 @@ The Antigravity trial was paused on 2026-12-07; Claude implements the tasks, wit
     - `clang_Cursor_getNumArguments` returns -1 for a `FunctionTemplate`, so the parameters are its `ParmDecl` children.
     - A parameter pack is a `TemplateTypeParameter` whose second token is `...`.
   - The CLI and `ferrobridge-build` pass an empty list until T04, so a `[function_templates]` section is read and checked but has no effect yet.
+- **T04**:
+  - `FunctionPlan::instance` (`FunctionInstancePlan`: the C++ arguments, and one Rust word per argument) carries the instantiation to code generation.
+  - Naming follows decision 9. "The same template" is recognized by the C++ name and the template's location, which the IR gives every instantiation.
+  - A class argument is named by its Rust name (`zero_Point`), and an instantiation without parameters gets the argument suffix too.
+  - Skipped instantiations are listed as `ns::f<args>`, with clang's canonical spelling of the arguments.
+  - Decision 10 needed no change: the annotation key is the template's full name, which every instantiation has.
+  - The CLI and `ferrobridge-build` pass `[function_templates]` to the parser.
+  - Until T05 the generated code binds an instantiation directly through cxx (`#[cxx_name = "neg"] fn neg_f32(…)`). That resolves the specialization from the function pointer type, not through the planned shim cast.
