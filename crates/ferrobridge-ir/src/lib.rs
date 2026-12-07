@@ -307,6 +307,34 @@ mod tests {
     }
 
     #[test]
+    fn function_template_instances_round_trip_and_ordinary_functions_omit_them() {
+        let plain = Function {
+            name: "constrain".to_owned(),
+            namespace: vec!["math".to_owned()],
+            params: vec![Param {
+                name: Some("v".to_owned()),
+                ty: int32(),
+            }],
+            return_type: int32(),
+            noexcept: false,
+            instance_of: None,
+            location: location(4),
+        };
+        let json = serde_json::to_value(Item::Function(plain.clone())).unwrap();
+        assert!(json.get("instance_of").is_none(), "{json}");
+        let instance = Item::Function(Function {
+            instance_of: Some(FunctionInstance {
+                args: vec![int32()],
+                spelling: "int".to_owned(),
+            }),
+            ..plain
+        });
+        let json = serde_json::to_value(&instance).unwrap();
+        assert_eq!(json["instance_of"]["spelling"], "int");
+        assert_eq!(serde_json::from_value::<Item>(json).unwrap(), instance);
+    }
+
+    #[test]
     fn constants_round_trip_and_use_readable_tags() {
         let constants = [
             (int32().ty, ConstantValue::Signed(-5), "signed"),
