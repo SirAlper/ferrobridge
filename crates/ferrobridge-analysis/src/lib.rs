@@ -57,6 +57,8 @@ const REASON_ANONYMOUS_CONSTANT: &str =
 /// called that.
 const THIS: &str = "this";
 
+const REASON_INSTANCE_SIGNATURE: &str = "The C++ type of this instantiation cannot be written in \
+     the shim, which casts the template to it.";
 const REASON_SKIP: &str = "Left out on purpose: `skip = true` in `ferrobridge.toml`.";
 
 const PROMISE_BORROWED_POINTER: &str = "the pointer points to a single object (not an array), is not \
@@ -213,23 +215,13 @@ impl Checker<'_> {
     fn free_function(&mut self, function: &Function) -> Option<FunctionPlan> {
         let name = qualified(&function.namespace, &function.name);
         // An instantiation is annotated with the template's name and listed with its arguments.
-        let (display, instance) = match &function.instance_of {
-            Some(instance) => (
-                format!("{name}<{}>", instance.spelling),
-                Some(FunctionInstancePlan {
-                    spelling: instance.spelling.clone(),
-                    arg_names: instance
-                        .args
-                        .iter()
-                        .map(|arg| naming::arg_name(arg, &self.known))
-                        .collect(),
-                }),
-            ),
-            None => (name.clone(), None),
+        let display = match &function.instance_of {
+            Some(instance) => format!("{name}<{}>", instance.spelling),
+            None => name.clone(),
         };
         let bound = self.bind(Candidate {
             key: name,
-            display,
+            display: display.clone(),
             callee: Callee::Free {
                 namespace: function.namespace.clone(),
                 cpp_name: function.name.clone(),
@@ -241,7 +233,38 @@ impl Checker<'_> {
             noexcept: function.noexcept,
             location: &function.location,
         })?;
-        Some(FunctionPlan { instance, ..bound })
+        let Some(instance) = &function.instance_of else {
+            return Some(bound);
+        };
+        // Every type was accepted above, so each has a spelling; checked all the same.
+        let cpp_params: Option<Vec<String>> = function
+            .params
+            .iter()
+            .map(|p| rules::cpp_spelling(&p.ty, &self.known))
+            .collect();
+        let cpp_return = rules::cpp_spelling(&function.return_type, &self.known);
+        let (Some(cpp_params), Some(cpp_return)) = (cpp_params, cpp_return) else {
+            self.plan.skipped.push(skipped(
+                &display,
+                REASON_INSTANCE_SIGNATURE,
+                &function.location,
+            ));
+            return None;
+        };
+        let instance = FunctionInstancePlan {
+            spelling: instance.spelling.clone(),
+            arg_names: instance
+                .args
+                .iter()
+                .map(|arg| naming::arg_name(arg, &self.known))
+                .collect(),
+            cpp_return,
+            cpp_params,
+        };
+        Some(FunctionPlan {
+            instance: Some(instance),
+            ..bound
+        })
     }
 
     fn class_plan(&mut self, class: &Class) -> Option<ClassPlan> {

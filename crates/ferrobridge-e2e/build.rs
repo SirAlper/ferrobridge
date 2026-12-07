@@ -2,7 +2,7 @@
 //!
 //! Uses the committed-file mode of `ferrobridge-build` (the same path as the README example).
 
-const FIXTURES: [&str; 13] = [
+const FIXTURES: [&str; 14] = [
     "classes",
     "enums",
     "strings",
@@ -16,6 +16,7 @@ const FIXTURES: [&str; 13] = [
     "no_exceptions",
     "implicit_constructors",
     "keeps_nothing",
+    "function_templates",
 ];
 
 fn main() {

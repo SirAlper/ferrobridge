@@ -54,7 +54,11 @@ pub(crate) fn generate(
         }
     }
     for function in &plan.functions {
-        let item = cpp_item(&function.callee);
+        let mut item = cpp_item(&function.callee);
+        // A function template instantiation is named with its arguments (`m::neg<short>`).
+        if let Some(instance) = &function.instance {
+            item = format!("{item}<{}>", instance.spelling);
+        }
         let name = ident(&function.rust_name)?;
         let Body {
             inputs,

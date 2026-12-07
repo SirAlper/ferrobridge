@@ -749,6 +749,54 @@ pub(crate) fn enum_repr(underlying: &Type) -> Result<IntType, String> {
     }
 }
 
+/// The exact C++ spelling of a type, valid at global scope (`::geo::Point const&`): for the type a
+/// shim casts a function template instantiation to (ADR-0015). Typedefs are resolved, classes and
+/// enums get their full path, and `const` is written after what it qualifies, so that it stays where
+/// C++ has it at every level. `None` if the type cannot be spelled (an unknown class, an unsupported
+/// type).
+pub(crate) fn cpp_spelling(qt: &QualType, known: &Known) -> Option<String> {
+    let base = match &qt.ty {
+        Type::Void => "void".to_owned(),
+        Type::Bool => "bool".to_owned(),
+        Type::Integer { builtin, .. } => builtin.clone(),
+        Type::Float { size_bytes: 4, .. } => "float".to_owned(),
+        Type::Float { size_bytes: 8, .. } => "double".to_owned(),
+        Type::Float { .. } | Type::Unsupported { .. } => return None,
+        Type::Pointer { pointee } => format!("{}*", cpp_spelling(pointee, known)?),
+        Type::LValueRef { referent } => {
+            return Some(format!("{}&", cpp_spelling(referent, known)?));
+        }
+        Type::RValueRef { referent } => {
+            return Some(format!("{}&&", cpp_spelling(referent, known)?));
+        }
+        Type::Record {
+            name, namespace, ..
+        } => known
+            .classes
+            .get(&(namespace.clone(), name.clone()))?
+            .type_ref
+            .cpp_path
+            .clone(),
+        Type::Enum {
+            name, namespace, ..
+        } => known
+            .enums
+            .get(&(namespace.clone(), name.clone()))?
+            .cpp_path
+            .clone(),
+        Type::String => "::std::string".to_owned(),
+        Type::UniquePtr { pointee } => {
+            format!("::std::unique_ptr<{}>", cpp_spelling(pointee, known)?)
+        }
+        Type::Vector { element } => format!("::std::vector<{}>", cpp_spelling(element, known)?),
+    };
+    Some(if qt.is_const {
+        format!("{base} const")
+    } else {
+        base
+    })
+}
+
 /// A readable C++ spelling of a type (used in suggestions and warnings).
 pub(crate) fn spell(qt: &QualType) -> String {
     let base = match &qt.ty {
