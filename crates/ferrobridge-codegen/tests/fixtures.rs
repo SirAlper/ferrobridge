@@ -25,6 +25,7 @@ fn generated(name: &str) -> GeneratedFiles {
     };
     let options = ParseOptions {
         instantiate: annotations.instantiations(),
+        instantiate_functions: annotations.function_instantiations(),
         ..ParseOptions::default()
     };
     let module = parse_header(&header, &options).unwrap();
@@ -99,6 +100,37 @@ fn inline_and_constants() {
 }
 
 #[test]
+fn function_templates() {
+    snapshot("function_templates");
+}
+
+#[test]
+fn instantiations_are_called_through_a_cast_to_their_exact_type() {
+    let files = generated("function_templates");
+    for call in [
+        // The explicit specialization is reached through the template's name.
+        "static_cast<short (*)(short)>(&::m::neg<short>)(v)",
+        "static_cast<int (*)(double)>(&::m::convert<int, double>)(v)",
+        "static_cast<float (*)(float, float const&, float const&)>(&::m::clamp<float>)(v, lo, hi)",
+        // Two templates of one name: the cast's type selects one, where a call would be ambiguous.
+        "static_cast<int (*)(float)>(&::m::pick<float>)(arg0)",
+        "static_cast<int (*)(float const&)>(&::m::pick<float>)(arg0)",
+    ] {
+        assert!(
+            files.shim_cc.contains(call),
+            "missing `{call}`:\n{}",
+            files.shim_cc
+        );
+    }
+    // Errors and documentation name the instantiation.
+    assert!(
+        files.bridge_rs.contains("`m::neg<short>`"),
+        "{}",
+        files.bridge_rs
+    );
+}
+
+#[test]
 fn generated_bridge_is_valid_rust() {
     for name in [
         "classes",
@@ -114,6 +146,7 @@ fn generated_bridge_is_valid_rust() {
         "value_types",
         "operators",
         "no_exceptions",
+        "function_templates",
     ] {
         let files = generated(name);
         if let Err(error) = syn::parse_file(&files.bridge_rs) {

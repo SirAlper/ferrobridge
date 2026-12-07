@@ -1,0 +1,13 @@
+[templates]
+PairF = "m::Pair<float>"
+
+[function_templates]
+"m::neg" = ["short", "float"]
+"m::twice" = ["float"]
+"m::convert" = ["int, double"]
+"m::clamp" = ["float", "double"]
+"m::sum" = ["float"]
+"m::square" = ["int"]
+"m::pick" = ["float"]
+"m::checked" = ["int", "double"]
+"m::cube" = ["float", "double"]

@@ -103,7 +103,8 @@ fn explicit_specializations_of_function_templates_are_not_bound() {
             _ => None,
         })
         .collect();
-    assert_eq!(specializations.len(), 1, "{specializations:?}");
+    assert_eq!(specializations.len(), 2, "{specializations:?}");
+    assert_eq!(specializations[1].name, "m::checked");
     let specialization = specializations[0];
     assert_eq!(specialization.name, "m::neg");
     assert_eq!(specialization.location.line, 12);
@@ -474,6 +475,12 @@ fn function_templates_are_instantiated_from_their_pattern() {
             ("function_template_instance", "m::convert<int>"),
             ("function_template_instance", "m::count<int>"),
             ("function_template_instance", "m::scale<int>"),
+            // Not instantiated in this test.
+            ("function_template", "m::pick"),
+            ("function_template", "m::pick"),
+            ("function_template", "m::checked"),
+            ("function_template_specialization", "m::checked"),
+            ("function_template", "m::cube"),
             ("function_template_instance", "m::missing<int>"),
             ("function_template_instance", "m::Widget::get<int>"),
         ]
