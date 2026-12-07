@@ -125,4 +125,18 @@ Known limits, documented (a compile or link error, not undefined behavior):
 - **The trial:** T03 and T05 are large. If Antigravity misses them in the first round, the task is split; the scope does not grow.
 
 ## Implementation notes
-(Filled in as tasks merge.)
+The Antigravity trial was paused on 2026-12-07; Claude implements the tasks, with the task files in the owner's notes as the specification.
+
+- **T01** (PR #14, `1c2e22b`): `[function_templates]` is read by `Annotations` (`FunctionTemplateEntry`, `function_instantiations()`), with line numbers for the four error cases. As planned.
+- **T02** (PR #15, `4503fd2`): an explicit function template specialization is `Unsupported` (`function_template_specialization`). New fixture `function_templates`. As planned.
+- **T03**:
+  - The parser instantiates function templates from `ParseOptions::instantiate_functions`.
+  - Deviations from the plan:
+    - `FunctionInstance` has `args` and `spelling` but no template name: `Function::name` and `namespace` already are the template's.
+    - Decision 7 is implemented in the parser: an instantiation's `noexcept` is always `false`. The existing exception rule of the analysis then gives `Result` and `try/catch`, so T04 needs no rule of its own.
+    - A function template that is declared and then defined is now listed once instead of twice.
+    - The reason for an uninstantiated function template now says how to bind it, so the `unsupported` snapshot changes in that line as well as in the version line.
+  - libclang facts that shaped the code:
+    - `clang_Cursor_getNumArguments` returns -1 for a `FunctionTemplate`, so the parameters are its `ParmDecl` children.
+    - A parameter pack is a `TemplateTypeParameter` whose second token is `...`.
+  - The CLI and `ferrobridge-build` pass an empty list until T04, so a `[function_templates]` section is read and checked but has no effect yet.
