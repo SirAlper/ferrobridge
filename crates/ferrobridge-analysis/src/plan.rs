@@ -420,13 +420,21 @@ pub struct FunctionInstancePlan {
     /// One short Rust word per argument (`f32`, `Vector3f`), for the name's suffix (ADR-0005
     /// amendment).
     pub arg_names: Vec<String>,
+    /// The C++ return type of the instantiation (e.g. `float`, `::geo::Point const`). With
+    /// [`cpp_params`](Self::cpp_params), the type the shim casts the template to: the cast selects
+    /// one template where a call could be ambiguous.
+    pub cpp_return: String,
+    /// The C++ parameter types of the instantiation, in C++ order (e.g. `float const&`).
+    pub cpp_params: Vec<String>,
 }
 
 impl FunctionPlan {
     /// Does it need a C++ shim because it cannot be called directly with cxx?
     pub fn needs_shim(&self) -> bool {
-        // cxx cannot bind operator names; the shim calls `fb_self.operator+(v)`.
+        // cxx cannot bind operator names; the shim calls `fb_self.operator+(v)`. Nor can it name a
+        // function template instantiation; the shim casts it to its exact type (ADR-0015).
         self.operator.is_some()
+            || self.instance.is_some()
             || self.const_return
             || matches!(
                 self.callee,

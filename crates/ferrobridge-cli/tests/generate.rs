@@ -33,7 +33,7 @@ fn ferrobridge(args: &[&str]) -> Output {
 }
 
 /// The fixtures the e2e crate builds (the same list as `crates/ferrobridge-e2e/build.rs`).
-const E2E_FIXTURES: [&str; 13] = [
+const E2E_FIXTURES: [&str; 14] = [
     "classes",
     "enums",
     "strings",
@@ -47,6 +47,7 @@ const E2E_FIXTURES: [&str; 13] = [
     "no_exceptions",
     "implicit_constructors",
     "keeps_nothing",
+    "function_templates",
 ];
 
 /// All `.h` files in the fixture directory (not subdirectories), in name order: the bridge's

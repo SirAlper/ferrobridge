@@ -302,7 +302,19 @@ fn call_lines(shim: &ShimFn<'_>) -> Vec<String> {
         } => {
             let mut path = namespace.clone();
             path.push(cpp_name.clone());
-            format!("::{}({args})", path.join("::"))
+            let path = path.join("::");
+            match &plan.instance {
+                // A function template instantiation is cast to its exact type: the cast selects one
+                // template where a call could be ambiguous (two templates of one name), and an
+                // explicit specialization is still reached through the template's name (ADR-0015).
+                Some(instance) => format!(
+                    "static_cast<{} (*)({})>(&::{path}<{}>)({args})",
+                    instance.cpp_return,
+                    instance.cpp_params.join(", "),
+                    instance.spelling
+                ),
+                None => format!("::{path}({args})"),
+            }
         }
     };
     let line = match &plan.returns {

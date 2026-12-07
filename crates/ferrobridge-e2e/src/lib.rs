@@ -60,3 +60,7 @@ pub mod implicit_constructors;
 /// reference they are given.
 #[path = "generated/keeps_nothing/bridge.rs"]
 pub mod keeps_nothing;
+
+/// `tests/fixtures/function_templates`: function template instantiations from `[function_templates]`.
+#[path = "generated/function_templates/bridge.rs"]
+pub mod function_templates;
