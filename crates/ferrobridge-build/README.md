@@ -23,7 +23,7 @@ fn main() {
 ```
 
 ```rust
-// build.rs (ferrobridge-build = { version = "0.2", features = ["generate"] })
+// build.rs (ferrobridge-build = { version = "0.3", features = ["generate"] })
 fn main() {
     let mut build = ferrobridge_build::Build::new();
     build

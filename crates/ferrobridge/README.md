@@ -12,10 +12,10 @@ ferrobridge reads C++ headers with libclang, takes ownership information from a 
 ```toml
 [dependencies]
 cxx = "1.0"
-ferrobridge = "0.2"
+ferrobridge = "0.3"
 
 [build-dependencies]
-ferrobridge-build = "0.2"
+ferrobridge-build = "0.3"
 ```
 
 ```rust
