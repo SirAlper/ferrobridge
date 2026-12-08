@@ -4,6 +4,40 @@ All notable changes to ferrobridge are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+Function templates can be bound: the user lists the template arguments, and each instantiation becomes a safe Rust function.
+
+### Upgrading from 0.2
+
+- Update the command, `ferrobridge` and `ferrobridge-build` together and regenerate every bridge (ADR-0012).
+- An explicit specialization of a function template (`template <> int16_t negate<int16_t>(int16_t)`) is no longer bound as a plain function (`negate`). List the template in `[function_templates]` with that type (`"math::negate" = ["int16_t"]`): calling the instantiation reaches the specialization, under the instantiation's name.
+- The IR printed by `ferrobridge parse` has format version 7 (`Function::instance_of`).
+
+### Added
+
+- **Function templates** (ADR-0015): a new section `[function_templates]` in `ferrobridge.toml` instantiates namespace-scope function templates, keyed by the template's full C++ name, with one list of template arguments per instantiation:
+  ```toml
+  [function_templates]
+  "math::constrain" = ["float", "double"]
+  ```
+  Every template of that name in the bridge's headers is instantiated with each list; the signature comes from the template's pattern, and class template parameters are tied to `[templates]` instantiations. The shim calls the instantiation through a cast to its exact type (`static_cast<float (*)(float, float, float)>(&::math::constrain<float>)`), so the template whose signature was bound is the one called, and an explicit specialization is reached as in C++. A template the library only declares links against its explicit instantiations. An instantiation returns `Result` (a specialization may throw where the pattern does not) unless the library promises `exceptions = false`. Templates with a non-type, template-template or pack parameter, dependent types such as `typename T::type`, `enable_if` or `auto` returns, and a key that names no function template are listed as not bound, with the reason.
+- **Naming** (ADR-0005 amendment): instantiations of one template are told apart by their template arguments (`constrain_f32`, `constrain_f64`); a single instantiation keeps the plain name. Annotations under `[functions."math::constrain"]` apply to every instantiation.
+- **PX4 demo:** 33 function templates of `mathlib` (`Limits.hpp`, `Functions.hpp`, `SearchMin.hpp`, and `Utilities.hpp` with `matrix::Dcm<float>` and `matrix::Quaternion<float>`); 124 of the 146 public items of `geo` and `mathlib` (85%) are callable, up from 91. A new command `ferrobridge_demo templates` checks them inside SITL, among them `negate<int16_t>`, which reaches PX4's explicit specialization.
+- **`AP_Math` demo:** `wrap_180`, `wrap_180_cd`, `wrap_PI`, `constrain_value`, `safe_sqrt` and `safe_asin` for `float` and `double`, linked against the explicit instantiations in `AP_Math.cpp`; 343 of 412 items (83%).
+
+### Changed
+
+- A function template that is declared and then defined is listed once among the unbound items, not twice. Its reason says how to bind it.
+
+### Security
+
+- `Cargo.lock` takes `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650); it applies to `cargo install --locked ferrobridge-cli`.
+
+### Known limits
+
+- Member function templates, non-type, template-template and pack parameters, argument deduction and default template arguments are not supported; every argument is written.
+- A template whose body does not compile for the given type (a `static_assert`) fails in the shim, reported by the C++ compiler; a template that the library only declares and does not instantiate for the type fails to link.
+- Explicit instantiation declarations (`extern template int f<int>(int);`) are reported as declarations that are not recognized.
+
 ## [0.2.0] - 2026-11-30
 
 CMake projects can use ferrobridge without leaving CMake, and two soundness holes of 0.1.0 are closed.

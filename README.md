@@ -6,7 +6,7 @@ A tool that generates **safe and idiomatic** Rust bindings from C++ headers. It 
 
 ## Demo: ArduPilot `AP_Math`
 
-ArduPilot's math library is used from Rust without writing a bridge or `unsafe` by hand. `build.rs` generates the bridge during the build; the only hand-written thing is `ferrobridge.toml`, with 59 annotation lines ([`demo/ap_math/`](demo/ap_math/README.md)):
+ArduPilot's math library is used from Rust without writing a bridge or `unsafe` by hand. `build.rs` generates the bridge during the build; the only hand-written thing is `ferrobridge.toml`, with 65 annotation lines ([`demo/ap_math/`](demo/ap_math/README.md)):
 
 ```rust
 use ferrobridge_demo_ap_math::{self as ap, Quaternion, Rotation, Vector3f};
@@ -31,7 +31,7 @@ $ ARDUPILOT_DIR=~/ardupilot cargo run --manifest-path demo/ap_math/Cargo.toml --
    crc_crc8(300 bytes) → Err: crc_crc8: `p` is too long for the type of its length parameter (unsigned char)
 ```
 
-About 82% of the `AP_Math` API is bound. What is not bound (function templates, `operator[]` without bounds checks...) is listed with reasons.
+About 83% of the `AP_Math` API is bound, including the function templates the library instantiates (`wrap_180<float>` → `ap::wrap_180_f32`). What is not bound (`operator[]` without bounds checks, variadic templates...) is listed with reasons.
 
 ## Requirements
 
@@ -155,6 +155,7 @@ fn main() -> ferrobridge::Result<()> {
 | A trivially copyable class with all fields public (`struct Pt { double x, y; }`) | A value type: a `#[repr(C)]` Rust struct, fields directly, passed by value, methods take `&self`/`&mut self`. The layout is checked in C++ with `static_assert` (ADR-0010) |
 | Member operators (`+ - * / %`, `+=`..., `==`, unary `-`) | `std::ops` traits on value types (when they do not return errors), named methods (`op_add`) in every case. `operator[]` is not bound: no bounds checks |
 | A class template (instantiated with `[templates]`) | Its instantiation (`Vector3f`), like other classes; can also be a value type |
+| A function template (instantiated with `[function_templates]`) | One function per instantiation (`constrain_f32`, `constrain_f64`; a single one keeps the plain name). It is called through a cast to its exact type, so an explicit specialization is reached as in C++. Returns `Result` unless the library promises `exceptions = false` (ADR-0015) |
 | An `owned` pointer, a `std::unique_ptr<T>` return | `Option<T>` |
 | Methods | `&self` / `&mut self`; the same methods on borrowed objects (`&ffi::T`, `Pin<&mut ffi::T>`) |
 | `const std::string&` / a `std::string` return | `&str` / `String` (invalid UTF-8 → `Err`) |
@@ -166,7 +167,7 @@ fn main() -> ferrobridge::Result<()> {
 
 Mutable `std::string&` / `std::vector<T>&` and vectors of classes stay as cxx types: copy-and-write-back would be silently wrong if C++ keeps the reference. The raw cxx layer stays under `vehicle::ffi` as an escape hatch (its methods are `raw_<name>`). You can pass the wrapper to a function expecting `&ffi::T` as `&car` (deref coercion); for that the value must be bound to a variable. Design: ADR-0007.
 
-The naming rules (`clamp_i32_i32_i32` for overloads, `geo_length` for namespace clashes, `Vehicle::new_i32` for constructors) are in ADR-0005. For a real example, see `crates/ferrobridge-e2e/`.
+The naming rules (`clamp_i32_i32_i32` for overloads, `constrain_f32` for function template instantiations, `geo_length` for namespace clashes, `Vehicle::new_i32` for constructors) are in ADR-0005. For a real example, see `crates/ferrobridge-e2e/`.
 
 ### Flags from your build system
 
@@ -273,6 +274,11 @@ skip = true
 [templates]
 Vector3f = "Vector3<float>"
 
+# Instantiate function templates: every template of that name, once per list of template arguments
+# (all of them written, in C++ syntax). Rust: `constrain_f32`, `constrain_f64`.
+[function_templates]
+"math::constrain" = ["float", "double"]
+
 # The library does not throw exceptions (e.g. `-fno-exceptions`): functions return values
 # directly instead of `Result`. If the promise is broken, the program ends; no undefined behavior (ADR-0011).
 [library]
@@ -328,7 +334,8 @@ ferrobridge parse include/mylib.h --std c++20 -- -I include -DMYLIB_EXPORT=
 
 ## Known limits
 
-- **Not supported yet** (planned for later): function templates, inheritance mapped to traits, callbacks/lambdas, direct field access on classes that are not value types, the C++ → Rust direction (left to [Zngur](https://github.com/HKalbasi/zngur)).
+- **Not supported yet** (planned for later): inheritance mapped to traits, callbacks/lambdas, direct field access on classes that are not value types, the C++ → Rust direction (left to [Zngur](https://github.com/HKalbasi/zngur)).
+- **Function templates** are bound only at namespace scope and with type parameters: member function templates and templates with a non-type (`size_t N`), template-template or pack parameter are listed as not bound. Every template argument is written; there is no deduction. A template whose body does not compile for the type fails in the shim, and one the library only declares links only for the types it instantiates.
 - **Platform-dependent integers** (`long`, and `size_t` where it would reach the Rust signature) are not bound; use fixed-width types (`int64_t`, `uint32_t`).
 - **`operator[]` is not bound:** C++ does no bounds checks, so it would be undefined behavior from safe Rust.
 - **ferrobridge cannot know the preconditions of C++ functions.** If a C++ function has undefined behavior when its precondition is broken, a call to it from safe Rust has it too. ferrobridge turns what it can into checks (slices, null returns, enum values, UTF-8), and lists every promise from `ferrobridge.toml` at the top of the generated files.
