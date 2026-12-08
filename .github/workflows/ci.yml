@@ -211,7 +211,7 @@ jobs:
           cmake --build "$PX4_DIR/build/px4_sitl_default" --target px4
           ccache --show-stats
       - run: demo/px4/check.sh "$PX4_DIR/build/px4_sitl_default"
-      - name: Coverage (at least 60% of geo and mathlib)
-        run: FERROBRIDGE_EXECUTABLE=target/debug/ferrobridge python3 demo/px4/coverage.py --min 88
+      - name: Coverage (at least 82% of geo and mathlib)
+        run: FERROBRIDGE_EXECUTABLE=target/debug/ferrobridge python3 demo/px4/coverage.py --min 120
       - name: The PX4 checkout is not modified
         run: test -z "$(git -C "$PX4_DIR" status --porcelain)"

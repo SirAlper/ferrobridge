@@ -7,12 +7,13 @@ pub mod px4 {
     ferrobridge::include_external_bridge!("px4");
 }
 
-use std::f64::consts::FRAC_PI_2;
+use std::f32::consts::FRAC_PI_4;
+use std::f64::consts::{FRAC_PI_2, PI};
 use std::panic::catch_unwind;
 
 use px4::{
-    AlphaFilterf, FilteredDerivativef, LowPassFilter2pf, MapProjection, NotchFilterf, WelfordMeanf,
-    crosstrack_error_s,
+    AlphaFilterf, Dcmf, FilteredDerivativef, LowPassFilter2pf, MapProjection, NotchFilterf,
+    Quaternionf, WelfordMeanf, crosstrack_error_s,
 };
 
 /// Zurich, the home position of PX4's simulation.
@@ -172,14 +173,81 @@ fn filter() -> ferrobridge::Result<Vec<Check>> {
     Ok(checks)
 }
 
+/// `mathlib`: function templates, instantiated with `[function_templates]` in ferrobridge.toml.
+fn templates() -> ferrobridge::Result<Vec<Check>> {
+    let mut checks = Vec::new();
+
+    // One template, several types: `math::constrain<float>`, `<double>`, `<int>`.
+    checks.push(Check::new(
+        "constrain float",
+        px4::constrain_f32(1.5, 0.0, 1.0),
+        1.0,
+        0.0,
+    ));
+    checks.push(Check::new(
+        "constrain int",
+        px4::constrain_i32(-5, 0, 10),
+        0.0,
+        0.0,
+    ));
+    checks.push(Check::new(
+        "radians double",
+        px4::radians_f64(180.0),
+        PI,
+        1e-12,
+    ));
+    // Two templates named `max`, with two and three parameters.
+    checks.push(Check::new(
+        "max of three",
+        px4::max_f32_f32_f32(1.0, 3.0, 2.0),
+        3.0,
+        0.0,
+    ));
+    checks.push(Check::new(
+        "count trailing zeros",
+        px4::countTrailingZeros(8),
+        3.0,
+        0.0,
+    ));
+
+    // `negate<int16_t>` is PX4's explicit specialization, which maps the limits onto each other;
+    // the template's `-value` would give -32767 here.
+    let negated = px4::negate_i16(i16::MAX);
+    checks.push(Check::new(
+        "negate specialization",
+        negated,
+        i16::MIN.into(),
+        0.0,
+    ));
+    checks.push(Check::new("negate float", px4::negate_f32(2.5), -2.5, 0.0));
+
+    // `math::Utilities`: templates over `matrix::Dcm<T>` and `matrix::Quaternion<T>`.
+    // A rotation of 90 degrees about the vertical axis.
+    let (sin, cos) = FRAC_PI_4.sin_cos();
+    let quaternion = Quaternionf::new_f32_f32_f32_f32(cos, 0.0, 0.0, sin)?;
+    let yaw = px4::getEulerYaw_Quaternionf(&quaternion);
+    checks.push(Check::new("yaw of a quaternion", yaw, FRAC_PI_2, 1e-6));
+    let rotation = Dcmf::new_Quaternionf(&quaternion)?;
+    let turned = px4::updateYawInRotMat(0.5, &rotation)?;
+    checks.push(Check::new(
+        "yaw after update",
+        px4::getEulerYaw_Dcmf(&turned),
+        0.5,
+        1e-6,
+    ));
+    Ok(checks)
+}
+
 /// Runs a command and prints its checks. `Ok(true)` if all of them pass.
 fn run(command: i32) -> ferrobridge::Result<bool> {
     let checks = match command {
         1 => geo()?,
         2 => filter()?,
+        3 => templates()?,
         _ => {
             let mut checks = geo()?;
             checks.extend(filter()?);
+            checks.extend(templates()?);
             checks
         }
     };

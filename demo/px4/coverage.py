@@ -4,6 +4,8 @@
 Counts the public API items with libclang's Python bindings (the M8 definition, see
 .claude/plans/m8-px4-measurement.md), runs `ferrobridge generate` with the demo's ferrobridge.toml and
 PX4's own flags, and compares: an item counts as bound if safe Rust can call it in a program that links.
+A function template counts as bound if every instantiation in the demo's `[function_templates]` is; an
+explicit specialization counts as bound if the instantiation that calls it is.
 
     PX4_DIR=~/PX4-Autopilot python3 demo/px4/coverage.py [--list]
 
@@ -66,7 +68,11 @@ def compiler_args(database, source):
 
 
 def api_items(cindex, headers, args):
-    """(library, kind, qualified name, file name, line) of every public API item, once."""
+    """(library, kind, qualified name, file name, line, instance) of every public API item, once.
+
+    `instance` is set for an explicit specialization of a function template: the C++ name of the
+    instantiation that reaches it (`math::negate<short>`), with clang's canonical argument spelling.
+    """
     K = cindex.CursorKind
     text = "#include <matrix/math.hpp>\n" + "".join(f'#include "{h}"\n' for h in headers)
     unit = cindex.Index.create().parse(
@@ -78,15 +84,19 @@ def api_items(cindex, headers, args):
     files = {str(h): ("geo" if h.parent.name == "geo" else "mathlib") for h in headers}
     items, seen = [], set()
 
-    def add(cursor, kind, scope):
+    def add(cursor, kind, scope, instance=None):
         usr = cursor.get_usr()
         if usr in seen:
             return
         seen.add(usr)
         path = Path(cursor.location.file.name)
-        items.append(
-            (files[str(path.resolve())], kind, "::".join(scope + [cursor.spelling]), path.name, cursor.location.line)
-        )
+        name = "::".join(scope + [cursor.spelling])
+        items.append((files[str(path.resolve())], kind, name, path.name, cursor.location.line, instance))
+
+    def specialized(cursor):
+        template = cindex.conf.lib.clang_getSpecializedCursorTemplate(cursor)
+        # No template: `None` in older bindings, a null cursor in newer ones.
+        return template is not None and not cindex.conf.lib.clang_Cursor_isNull(template)
 
     def visit_class(cursor, scope):
         inner = scope + [cursor.spelling]
@@ -108,6 +118,13 @@ def api_items(cindex, headers, args):
                 visit(child, scope + [child.spelling])
             elif kind in (K.UNEXPOSED_DECL, K.LINKAGE_SPEC):
                 visit(child, scope)
+            elif kind == K.FUNCTION_DECL and specialized(child):
+                arguments = ", ".join(
+                    child.get_template_argument_type(i).get_canonical().spelling
+                    for i in range(child.get_num_template_arguments())
+                )
+                name = "::".join(scope + [child.spelling])
+                add(child, "specialization", scope, f"{name}<{arguments}>")
             elif kind == K.FUNCTION_DECL:
                 add(child, "function", scope)
             elif kind == K.FUNCTION_TEMPLATE:
@@ -115,10 +132,7 @@ def api_items(cindex, headers, args):
                 if child.semantic_parent == child.lexical_parent:
                     add(child, "function template", scope)
             elif kind in (K.CLASS_DECL, K.STRUCT_DECL, K.CLASS_TEMPLATE):
-                template = cindex.conf.lib.clang_getSpecializedCursorTemplate(child)
-                # No template: `None` in older bindings, a null cursor in newer ones.
-                specialized = template is not None and not cindex.conf.lib.clang_Cursor_isNull(template)
-                if child.is_definition() and child.spelling not in HELPERS and not specialized:
+                if child.is_definition() and child.spelling not in HELPERS and not specialized(child):
                     visit_class(child, scope)
             elif kind == K.ENUM_DECL:
                 add(child, "enum", scope)
@@ -174,6 +188,7 @@ def main():
         if result.returncode != 0:
             sys.exit(result.stderr)
         reasons, no_constructor = unreachable(Path(out) / "bridge.rs")
+        bridge = (Path(out) / "bridge.rs").read_text()
 
     # Class templates that are not instantiated: their members are not bound either.
     missing_classes = {
@@ -181,9 +196,11 @@ def main():
         for (name, reason) in re.findall(r"⚠ (\S+) \([^)]*\): (Class template: .*)", result.stderr)
     }
     total, bound, why = Counter(), Counter(), Counter()
-    for library, kind, name, file, line in items:
+    for library, kind, name, file, line, instance in items:
         owner = name.split("::")[-2] if "::" in name else ""
         reason = reasons.get((file, line))
+        if kind == "specialization" and f"/// C++: `{instance}`" in bridge:
+            reason = None  # reached through the instantiation, by C++ rules
         if owner in missing_classes:
             reason = "class template not instantiated"
         elif (file, owner) in no_constructor:
@@ -191,8 +208,8 @@ def main():
         total[library] += 1
         if reason is None:
             bound[library] += 1
-        elif kind == "function template":
-            why["function template"] += 1
+        elif kind == "function template" and reason.startswith("Function template: cannot be bound"):
+            why["function template not instantiated"] += 1
         else:
             why[reason if len(reason) < 60 else reason[:57] + "..."] += 1
         if options.list:

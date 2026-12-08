@@ -6,19 +6,19 @@
 #include <cstdint>
 #include <cstring>
 
-// Defined in Rust. `command`: 0 = check, 1 = geo, 2 = filter. Returns 0 on success.
+// Defined in Rust. `command`: 0 = check, 1 = geo, 2 = filter, 3 = templates. Returns 0 on success.
 extern "C" int32_t ferrobridge_demo_run(int32_t command);
 
 extern "C" __EXPORT int ferrobridge_demo_main(int argc, char *argv[])
 {
-	static constexpr const char *commands[] {"check", "geo", "filter"};
+	static constexpr const char *commands[] {"check", "geo", "filter", "templates"};
 
-	for (int32_t i = 0; argc == 2 && i < 3; ++i) {
+	for (int32_t i = 0; argc == 2 && i < 4; ++i) {
 		if (strcmp(argv[1], commands[i]) == 0) {
 			return ferrobridge_demo_run(i);
 		}
 	}
 
-	PX4_INFO("usage: ferrobridge_demo check|geo|filter");
+	PX4_INFO("usage: ferrobridge_demo check|geo|filter|templates");
 	return 1;
 }
