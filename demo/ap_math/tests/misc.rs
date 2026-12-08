@@ -17,6 +17,23 @@ fn static_inline_angle_conversions_return_plain_values() {
 }
 
 #[test]
+fn function_templates_link_against_the_libraries_own_instantiations() {
+    // Declared in `AP_Math.h`, defined and explicitly instantiated in `AP_Math.cpp`.
+    assert_eq!(ap::wrap_180_f32(270.0), -90.0);
+    assert_eq!(ap::wrap_180_f64(-190.0), 170.0);
+    assert_eq!(ap::wrap_180_cd_f32(27_000.0), -9_000.0);
+    assert!((ap::wrap_PI_f64(3.0 * std::f64::consts::PI) - std::f64::consts::PI).abs() < 1e-12);
+    assert_eq!(ap::constrain_value_f32(1.5, 0.0, 1.0), 1.0);
+    assert_eq!(ap::constrain_value_f64(-2.0, -1.0, 1.0), -1.0);
+    assert_eq!(ap::constrain_value_i32(7, 0, 5), 5);
+    // `safe_sqrt` returns 0 for a negative number or NaN, where `sqrtf` gives NaN.
+    assert_eq!(ap::safe_sqrt_f32(4.0), 2.0);
+    assert_eq!(ap::safe_sqrt_f64(-1.0), 0.0);
+    assert_eq!(ap::safe_sqrt_f32(f32::NAN), 0.0);
+    assert_eq!(ap::safe_asin_f64(2.0), PI / 2.0);
+}
+
+#[test]
 fn fill_nanf_fills_a_mutable_slice() -> ferrobridge::Result<()> {
     let mut values = [1.0_f32; 4];
     ap::fill_nanf_mut_slice_f32(&mut values)?;
