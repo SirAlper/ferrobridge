@@ -4,6 +4,8 @@ All notable changes to ferrobridge are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 Function templates can be bound: the user lists the template arguments, and each instantiation becomes a safe Rust function.
 
 ### Upgrading from 0.2
@@ -31,6 +33,10 @@ Function templates can be bound: the user lists the template arguments, and each
 ### Security
 
 - `Cargo.lock` takes `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650); it applies to `cargo install --locked ferrobridge-cli`.
+
+### Requirements
+
+- Unchanged: Rust 1.85, libclang 16, a C++17 compiler; for the CMake integration CMake 3.22, Corrosion 0.5, and Ninja or Unix Makefiles.
 
 ### Known limits
 
@@ -114,6 +120,7 @@ The first release. ferrobridge reads C++ headers with libclang, takes ownership 
 - `operator[]` is not bound (no bounds checks).
 - ferrobridge cannot know the preconditions of C++ functions: a call that is undefined behavior in C++ is undefined behavior from Rust too.
 
-[Unreleased]: https://github.com/SirAlper/ferrobridge/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/SirAlper/ferrobridge/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/SirAlper/ferrobridge/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/SirAlper/ferrobridge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SirAlper/ferrobridge/releases/tag/v0.1.0
