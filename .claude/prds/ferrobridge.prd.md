@@ -108,6 +108,7 @@ We would know we were right when at least 80% of the public API of ArduPilot's `
 | 11 | PX4 demo | An out-of-tree PX4 SITL module (`demo/px4/`) calls `geo` and `mathlib` from Rust through one bridge; ≥ 60% of their 146 public items bound, `geo` fully; no flag is repeated by hand | complete | `.claude/plans/m11-px4-demo.plan.md` |
 | 12 | References that C++ may keep | A reference is bound without an annotation only if C++ has no place to keep it; 18 of 20 reproduced cases are not bound, the other 2 (global state) are documented; no new line in the fixtures, `AP_Math` and PX4 | complete | `.claude/plans/adr-0014-kept-references.plan.md` |
 | 13 | v0.2 release | v0.2.0 on crates.io with the CMake module documented; CHANGELOG, README and the PX4 demo are public | complete | `docs/releasing.md` |
+| 14 | Function templates (v0.3) | `[function_templates]` instantiates namespace-scope function templates (ADR-0015); PX4 `geo` + `mathlib` ≥ 111 of 146 items (reached 124); `AP_Math`'s declared-only templates bind against the library's explicit instantiations; released as v0.3.0 on 2026-12-08 | complete | `.claude/plans/m14-function-templates.plan.md` |
 
 ## Open Questions
 **v0.2:**
