@@ -42,9 +42,15 @@ pub(crate) fn header(
         "#include <cstdint>\n#include <exception>\n#include <memory>\n#include <stdexcept>\n\
          #include <string>\n#include <vector>\n\n",
     );
-    if classes.iter().any(|c| c.value.is_some()) {
+    let values = classes.iter().any(|c| c.value.is_some());
+    let instances = shims.iter().any(|shim| shim.plan.instance.is_some());
+    if values {
         // For checking the layout of value types (`shim.cc`).
-        out.push_str("#include <cstddef>\n#include <type_traits>\n\n");
+        out.push_str("#include <cstddef>\n");
+    }
+    if values || instances {
+        // Also `std::add_const_t`, in the cast to a function template's type.
+        out.push_str("#include <type_traits>\n\n");
     }
     if shims.iter().any(|shim| !shim.plan.lengths.is_empty()) {
         // For `rust::Slice` and the length check.

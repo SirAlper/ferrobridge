@@ -58,6 +58,7 @@ float sum(const ::m::Pair<float>& p);
 ::std::int32_t pick_f32_2(const float& arg0);
 ::std::int32_t checked_i32(::std::int32_t v);
 double checked_f64(double v);
+float damp(const float& v, const float& k);
 float cube_f32(float v);
 double cube_f64(double v);
 

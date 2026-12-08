@@ -22,6 +22,8 @@ fn instantiations_with_references_and_several_arguments() -> ferrobridge::Result
     assert_eq!(m::clamp_f32(5.0, &0.0, &1.0)?, 1.0);
     assert_eq!(m::clamp_f64(-5.0, &0.0, &1.0)?, 0.0);
     assert_eq!(m::square(7)?, 49);
+    // `const T` return: the cast keeps the `const` through `std::add_const_t`.
+    assert_eq!(m::damp(&3.0, &0.5)?, 1.5);
     Ok(())
 }
 

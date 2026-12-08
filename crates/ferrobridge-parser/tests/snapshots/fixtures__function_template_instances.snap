@@ -808,11 +808,22 @@ expression: portable(&module)
     {
       "kind": "unsupported",
       "construct": "function_template",
-      "name": "m::cube",
+      "name": "m::damp",
       "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
       "location": {
         "file": "input.h",
         "line": 81,
+        "column": 9
+      }
+    },
+    {
+      "kind": "unsupported",
+      "construct": "function_template",
+      "name": "m::cube",
+      "reason": "Function template: cannot be bound without being instantiated with concrete types; instantiate it with `[function_templates]` in `ferrobridge.toml` (e.g. `\"math::constrain\" = [\"float\"]`).",
+      "location": {
+        "file": "input.h",
+        "line": 85,
         "column": 3
       }
     },
