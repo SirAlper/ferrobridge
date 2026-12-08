@@ -18,6 +18,20 @@ Vector3d = "Vector3<double>"
 Matrix3d = "Matrix3<double>"
 QuaternionD = "QuaternionT<double>"
 
+# Function templates declared in `AP_Math.h` and defined in `AP_Math.cpp`, which instantiates them
+# explicitly for these types (`template float wrap_180<float>(const float angle);`). Only those
+# instantiations exist; another type would not link. The `double` ones are compiled with
+# `AP_MATH_ALLOW_DOUBLE_FUNCTIONS`, which is on for SITL (`AP_HAL/AP_HAL_Macros.h`).
+# Not listed: `is_zero<T>` and friends (header-only; `is_zero(float)` and `is_zero(double)` are
+# already bound as plain functions), `is_equal` (an `enable_if` return), and the variadic `sq`/`norm`.
+[function_templates]
+wrap_180 = ["float", "double"]
+wrap_180_cd = ["float", "double"]
+wrap_PI = ["float", "double"]
+constrain_value = ["float", "double", "int"]
+safe_sqrt = ["float", "double"]
+safe_asin = ["float", "double"]
+
 # ---- vector/matrix/quaternion ----
 # The `to_euler` output parameters: only written (`quaternion.cpp`, `matrix3.cpp`),
 # not kept. `Matrix3::to_euler` checks the pointers for null; because Rust always gives a

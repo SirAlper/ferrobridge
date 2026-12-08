@@ -17,6 +17,8 @@ let mut accel = Vector3f { x: 0.0, y: 0.0, z: -9.80665 };
 accel.rotate(Rotation::ROTATION_ROLL_180);          // an enum from another header
 
 let crc = !ap::crc_crc32(!0, b"123456789")?;        // `const uint8_t*` + length → `&[u8]`
+
+let heading = ap::wrap_180_f32(270.0);               // `wrap_180<float>`, instantiated in AP_Math.cpp
 ```
 
 ## Run it in 5 minutes
@@ -78,7 +80,7 @@ Quaternion = "QuaternionT<float>"
 ```
 
 **The demo in total:**
-- **59 annotation lines** in `ferrobridge.toml` produce **more than 8,000 lines of generated code** (`bridge.rs` + `shim.h` + `shim.cc`).
+- **65 annotation lines** in `ferrobridge.toml` produce **more than 8,000 lines of generated code** (`bridge.rs` + `shim.h` + `shim.cc`).
 - That includes 8 value-type `unsafe impl`s (all justified) and 48 layout `static_assert`s.
 - All of it is regenerated during the build.
 
@@ -89,18 +91,19 @@ Quaternion = "QuaternionT<float>"
 | **Value types** | `Vector2f/3f`, `Matrix3f`, `Quaternion` and the `double` versions. Rust structs; fields are read and written; methods take `&self`/`&mut self`; the `+ - * / %`, `+= -= *= /=`, `==` and unary `-` operators through `std::ops` |
 | **Opaque classes** | `SCurve`, `chirp`: an owning wrapper, the C++ destructor runs when it is dropped. `SplineCurve` has no public constructor; its methods can be used on objects obtained in other ways |
 | **Free functions** | Angle conversions (`radians_f32`, `degrees`, `wrap_360_f32`), constraining, unit conversions, the controller helpers in `control.h` (`&mut f32` output parameters), CRCs (`&[u8]`, `&[u32]`) |
+| **Function templates** | `wrap_180`, `wrap_180_cd`, `wrap_PI`, `constrain_value`, `safe_sqrt`, `safe_asin` for `float` and `double` (`wrap_180_f32`, `constrain_value_f64`; `constrain_value_i32` too). `AP_Math.h` only declares them; the calls link against the explicit instantiations in `AP_Math.cpp` |
 | **Enum** | `Rotation` (a real Rust enum) |
 | **Constants** | `WGS84_*` (`pub const`; bit-for-bit identical to the C++ value) |
 
 **Coverage:**
-- About **82%** of the `AP_Math` API is bound: 337/412 items, plus the 12 fields of the value types.
-- The same method as the M5 measurement: template members are counted once per template; with `float` instantiations only, the result is 78%.
-- It was 31% in M5 and 20% before M5.
+- About **83%** of the `AP_Math` API is bound: 343/412 items, plus the 12 fields of the value types.
+- The same method as the M5 measurement: template members and function templates are counted once per template; with `float` instantiations only, the result is 78%.
+- It was 82% (337) in 0.2, 31% in M5 and 20% before M5. The six function templates above made the difference.
 - Details: `.claude/plans/m5-apmath-measurement.md` → "After M6".
 
 ## Known limits
 
-- **Function templates are not bound:** `wrap_180<T>`, `is_zero<T>`, `constrain_value<T>`.
+- **Some function templates are not bound:** `is_zero<T>`, `is_positive<T>` and `is_negative<T>` are left out (the plain `is_zero(float)`, `is_zero(double)`... are bound), `is_equal` has an `enable_if` return, `sq`/`norm` are variadic and `MIN`/`MAX` return `auto`. Only types that `AP_Math.cpp` instantiates can be listed: any other would not link.
 - **`operator[]` is not bound.** In ArduPilot `[]` does no bounds checks (`MATH_CHECK_INDEXES` is off). `v[5]` from safe Rust would be undefined behavior. Use the fields (`v.x`).
 - **Overloads get type suffixes:** `from_euler_f32_f32_f32`, `to_euler_mut_f32_mut_f32_mut_f32` (ADR-0005). The rule is clear, but it produces long names.
 - **ferrobridge cannot know the preconditions of C++ functions.** If a C++ function has undefined behavior when its precondition is broken, a call to it from safe Rust has it too. This is a limit of every binding tool. What ferrobridge can do: turn pointers and lengths into slices and catch overflows, turn null returns into `Err`, and not bind an unchecked `[]`.
