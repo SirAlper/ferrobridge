@@ -242,7 +242,7 @@ impl Checker<'_> {
             .iter()
             .map(|p| rules::cpp_spelling(&p.ty, &self.known))
             .collect();
-        let cpp_return = rules::cpp_spelling(&function.return_type, &self.known);
+        let cpp_return = rules::cpp_return_spelling(&function.return_type, &self.known);
         let (Some(cpp_params), Some(cpp_return)) = (cpp_params, cpp_return) else {
             self.plan.skipped.push(skipped(
                 &display,

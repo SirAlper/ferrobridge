@@ -31,6 +31,7 @@ pub mod ffi {
         fn pick_f32_2(arg0: &f32) -> Result<i32>;
         fn checked_i32(v: i32) -> Result<i32>;
         fn checked_f64(v: f64) -> Result<f64>;
+        fn damp(v: &f32, k: &f32) -> Result<f32>;
         fn cube_f32(v: f32) -> Result<f32>;
         fn cube_f64(v: f64) -> Result<f64>;
     }
@@ -323,6 +324,21 @@ pub fn checked_i32(v: i32) -> ::ferrobridge::Result<i32> {
 )]
 pub fn checked_f64(v: f64) -> ::ferrobridge::Result<f64> {
     ffi::checked_f64(v).map_err(::ferrobridge::__private::cpp("m::checked<double>"))
+}
+/// C++: `m::damp<float>`
+///
+/// # Errors
+///
+/// `ferrobridge::Error::Cpp` if C++ throws an exception.
+#[rustfmt::skip]
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    clippy::should_implement_trait,
+    clippy::too_many_arguments
+)]
+pub fn damp(v: &f32, k: &f32) -> ::ferrobridge::Result<f32> {
+    ffi::damp(v, k).map_err(::ferrobridge::__private::cpp("m::damp<float>"))
 }
 /// C++: `m::cube<float>`
 ///

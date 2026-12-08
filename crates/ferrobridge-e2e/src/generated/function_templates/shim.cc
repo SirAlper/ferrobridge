@@ -73,6 +73,10 @@ double checked_f64(double v) {
   return static_cast<double (*)(double)>(&::m::checked<double>)(v);
 }
 
+float damp(const float& v, const float& k) {
+  return static_cast<::std::add_const_t<float> (*)(float const&, float const&)>(&::m::damp<float>)(v, k);
+}
+
 float cube_f32(float v) {
   return static_cast<float (*)(float)>(&::m::cube<float>)(v);
 }

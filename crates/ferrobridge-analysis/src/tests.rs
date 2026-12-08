@@ -2122,7 +2122,8 @@ fn function_annotations_apply_to_every_instantiation() {
 fn instantiations_carry_their_exact_cpp_signature() {
     // `const Point fill<int32_t>(int32_t* p, const Point& at, const std::vector<float>& xs)`: the
     // shim casts the template to this type, so typedefs are resolved, classes get their full path and
-    // `const` stays where C++ has it.
+    // `const` stays where C++ has it (on the returned value through `std::add_const_t`, which does not
+    // trigger `-Wignored-qualifiers`).
     let i32_typedef = || int("int32_t", "int", 4, true, true);
     let plan = check_with(
         &module(vec![
@@ -2144,7 +2145,7 @@ fn instantiations_carry_their_exact_cpp_signature() {
     )
     .unwrap();
     let instance = plan.functions[0].instance.as_ref().unwrap();
-    assert_eq!(instance.cpp_return, "::geo::Point const");
+    assert_eq!(instance.cpp_return, "::std::add_const_t<::geo::Point>");
     assert_eq!(
         instance.cpp_params,
         ["int*", "::geo::Point const&", "::std::vector<float> const&"]

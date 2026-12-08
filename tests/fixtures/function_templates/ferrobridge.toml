@@ -11,3 +11,4 @@ PairF = "m::Pair<float>"
 "m::pick" = ["float"]
 "m::checked" = ["int", "double"]
 "m::cube" = ["float", "double"]
+"m::damp" = ["float"]

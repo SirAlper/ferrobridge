@@ -29,7 +29,10 @@ fn main() {
     build
         // Paths such as `classes/shim.h` and `classes/input.h` are resolved from these two roots.
         .include_dir("src/generated")
-        .include_dir("../../tests/fixtures");
+        .include_dir("../../tests/fixtures")
+        // Projects such as PX4 compile the shim with `-Wextra -Werror`; the generated code must not
+        // trigger this warning (a `const` return in the cast to a function template's type).
+        .flag("-Werror=ignored-qualifiers");
     if let Err(error) = build.compile("ferrobridge_e2e") {
         panic!("{error}");
     }

@@ -480,6 +480,7 @@ fn function_templates_are_instantiated_from_their_pattern() {
             ("function_template", "m::pick"),
             ("function_template", "m::checked"),
             ("function_template_specialization", "m::checked"),
+            ("function_template", "m::damp"),
             ("function_template", "m::cube"),
             ("function_template_instance", "m::missing<int>"),
             ("function_template_instance", "m::Widget::get<int>"),

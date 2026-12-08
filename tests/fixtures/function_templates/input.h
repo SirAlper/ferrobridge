@@ -76,6 +76,10 @@ inline int checked<int>(int v) {
     return v;
 }
 
+// A `const` return (like PX4's `math::expo`): part of the function's type, so the shim's cast keeps it.
+template <typename T>
+const T damp(const T& v, const T& k) { return v * k; }
+
 // Declared only: defined and explicitly instantiated in `impl.cc` (like ArduPilot's `wrap_180`).
 template <typename T>
 T cube(T v);

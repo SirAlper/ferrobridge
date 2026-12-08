@@ -420,7 +420,8 @@ pub struct FunctionInstancePlan {
     /// One short Rust word per argument (`f32`, `Vector3f`), for the name's suffix (ADR-0005
     /// amendment).
     pub arg_names: Vec<String>,
-    /// The C++ return type of the instantiation (e.g. `float`, `::geo::Point const`). With
+    /// The C++ return type of the instantiation (e.g. `float`, `::std::add_const_t<::geo::Point>`
+    /// for `const geo::Point`; `<type_traits>` is included). With
     /// [`cpp_params`](Self::cpp_params), the type the shim casts the template to: the cast selects
     /// one template where a call could be ambiguous.
     pub cpp_return: String,

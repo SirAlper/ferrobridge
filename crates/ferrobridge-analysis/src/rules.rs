@@ -797,6 +797,24 @@ pub(crate) fn cpp_spelling(qt: &QualType, known: &Known) -> Option<String> {
     })
 }
 
+/// [`cpp_spelling`] for a return type in a function pointer type (the shim's cast, ADR-0015). A
+/// `const` on the returned value is part of the function's type, so the cast needs it, but written
+/// directly clang warns that it has no effect (`-Wignored-qualifiers`), which `-Werror` builds such
+/// as PX4's reject. Through `std::add_const_t` it is the same type without the warning.
+pub(crate) fn cpp_return_spelling(qt: &QualType, known: &Known) -> Option<String> {
+    if !qt.is_const {
+        return cpp_spelling(qt, known);
+    }
+    let value = QualType {
+        is_const: false,
+        ..qt.clone()
+    };
+    Some(format!(
+        "::std::add_const_t<{}>",
+        cpp_spelling(&value, known)?
+    ))
+}
+
 /// A readable C++ spelling of a type (used in suggestions and warnings).
 pub(crate) fn spell(qt: &QualType) -> String {
     let base = match &qt.ty {
